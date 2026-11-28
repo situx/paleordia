@@ -1,7 +1,23 @@
 ---
 layout: base
 ---
+<style>
+  details.dict-details > summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  color: #666;
+}
+details.dict-details > summary::-webkit-details-marker {
+  display: none;
+}
+details.dict-details > summary:hover {
+  color: #000;
+}
 
+</style>
 <script type="text/javascript">
   dataSparql = `
 # tool: ordia
@@ -89,9 +105,21 @@ SELECT ?lexeme
     }
     GROUP BY ?lexeme
   }
+ # Render collapsible <details> with an inline SVG exclamation icon
   BIND(IF(BOUND(?lexDictNames) && ?lexDictNames != "", 
-          CONCAT(" <details class='dict-details' style='display:inline;'><summary style='cursor:pointer;color:#666;'>[!]</summary> <small class='dict-qual'>", ?lexDictNames, "</small></details>"), 
-          "") AS ?lexemeLabel2)
+          CONCAT(
+            " <details class='dict-details' style='display:inline;'>",
+            "<summary title='Dictionary attestations'>",
+            "<svg xmlns='http://w3.org' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>",
+            "<circle cx='12' cy='12' r='10'/>",
+            "<line x1='12' y1='8' x2='12' y2='12'/>",
+            "<line x1='12' y1='16' x2='12.01' y2='16'/>",
+            "</svg>",
+            "</summary> ",
+            "<small class='dict-qual'>", ?lexDictNames, "</small>",
+            "</details>"
+          ), 
+          "") AS ?lexDictHtml)
   OPTIONAL {
     ?lexeme ontolex:sense ?senseitem.   
     OPTIONAL {
