@@ -210,7 +210,7 @@ function convertDataTableData(data, columns, linkPrefixes={},linkParams={}) {
 						temp+=data[i][key + 'Label'].replaceAll("<","&lt;").replaceAll(">","&gt;")
 					}			
 				}
-				temp+=((key+'Label2' in data[i])?" "+data[i][key+'Label2']:"")+ '</a>';
+				temp+='</a>'+((key+'Label2' in data[i])?" "+data[i][key+'Label2']:"");
 				convertedRow[key]=temp
 			}else if(linkcount>1){
 				//console.log(data[i][key])
