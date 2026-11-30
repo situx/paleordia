@@ -18,32 +18,28 @@ PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 SELECT ?lexeme (GROUP_CONCAT(DISTINCT ?lexemeLab; SEPARATOR = " // ") AS ?lexemeLabel) 
 (GROUP_CONCAT(DISTINCT ?sensee; SEPARATOR = " // ") AS ?senses)
 (GROUP_CONCAT(DISTINCT ?senselabel; SEPARATOR = " // ") AS ?sensesLabel)
-?lexical_category ?lexical_categoryLabel ?refnumber ?refs WITH {
-  SELECT ?lexeme ?refnumber (COUNT(?dict) as ?refs) WHERE {
+?lexical_category ?lexical_categoryLabel ?refnumber (COUNT(?dict) as ?refs) WHERE {
   ?lexeme rdf:type ontolex:LexicalEntry;
     dct:language wd:${ l } ;
     p:P1343 ?lex . ?lex ps:P1343 wd:${ q } .
     ?lexeme wdt:P1343 ?dict .
     OPTIONAL{wd:${ q } p:P724 ?inetarchive_stat . ?inetarchive_stat ps:P724 ?inetarchive . OPTIONAL{?inetarchive_stat pq:P8330 ?offset .}OPTIONAL{?inetarchive_stat pq:P478 ?inettvol . }}
-      OPTIONAL { ?lex pq:P478 ?refvoll. }
-      BIND(COALESCE(?inettvol, "") As ?inetvol)
-      BIND(COALESCE(?refvoll, "") As ?refvol)
-      FILTER(!(BOUND(?inettvol) && BOUND(?refvoll)) || ?inetvol=?refvol)
-	  OPTIONAL { ?lex pq:P1810 ?refnum. }
-	  OPTIONAL { ?lex pq:P7421 ?refline. }
-	  OPTIONAL { ?lex pq:P304 ?refpage. }
-	  OPTIONAL { ?lex pq:P3903 ?refcol. }
-	  OPTIONAL { ?lex pq:P958 ?refsect. }
-	  BIND(COALESCE(CONCAT(" ",?refnum), "") AS ?thenum)
-	  BIND(COALESCE(CONCAT(" [v. ", ?refvoll,"]"), "") AS ?thevol)
-	  BIND(COALESCE(CONCAT(" [p. ", ?refpage, COALESCE(CONCAT(" ", ?refsect), ""), COALESCE(CONCAT(" ", ?refcol), ""), "]"), "") AS ?thepage)
-	  BIND(COALESCE(CONCAT(" [l. ", ?refline, "]"), "") AS ?theline)
-	  BIND(IF(bound(?offset), xsd:integer(?refpage)+xsd:integer(?offset), ?refpage) AS ?realpage)
-	  BIND(COALESCE(CONCAT(" <a target='_blank' href='https://archive.org/details/",?inetarchive,COALESCE(CONCAT("/page/n",STR(?realpage),"/mode/1up?view=theater"),""),"'>↗</a>"),"") AS ?sourceUrl)
-	  BIND(CONCAT(?thevol, ?thepage, ?theline, ?thenum,?sourceUrl) AS ?refnumber)
-  }GROUP BY ?lexeme ?refnumber
-  } AS %i WHERE {
-      INCLUDE %i 
+  OPTIONAL { ?lex pq:P478 ?refvoll. }
+  BIND(COALESCE(?inettvol, "") As ?inetvol)
+  BIND(COALESCE(?refvoll, "") As ?refvol)
+  FILTER(!(BOUND(?inettvol) && BOUND(?refvoll)) || ?inetvol=?refvol)
+  OPTIONAL { ?lex pq:P1810 ?refnum. }
+  OPTIONAL { ?lex pq:P7421 ?refline. }
+  OPTIONAL { ?lex pq:P304 ?refpage. }
+  OPTIONAL { ?lex pq:P3903 ?refcol. }
+  OPTIONAL { ?lex pq:P958 ?refsect. }
+  BIND(COALESCE(CONCAT(" ",?refnum), "") AS ?thenum)
+  BIND(COALESCE(CONCAT(" [v. ", ?refvoll,"]"), "") AS ?thevol)
+  BIND(COALESCE(CONCAT(" [p. ", ?refpage, COALESCE(CONCAT(" ", ?refsect), ""), COALESCE(CONCAT(" ", ?refcol), ""), "]"), "") AS ?thepage)
+  BIND(COALESCE(CONCAT(" [l. ", ?refline, "]"), "") AS ?theline)
+  BIND(IF(bound(?offset), xsd:integer(?refpage)+xsd:integer(?offset), ?refpage) AS ?realpage)
+  BIND(COALESCE(CONCAT(" <a target='_blank' href='https://archive.org/details/",?inetarchive,COALESCE(CONCAT("/page/n",STR(?realpage),"/mode/1up?view=theater"),""),"'>↗</a>"),"") AS ?sourceUrl)
+  BIND(CONCAT(?thevol, ?thepage, ?theline, ?thenum,?sourceUrl) AS ?refnumber)
    ?lexeme wikibase:lemma ?lexemeLab ;
 	wikibase:lexicalCategory ?lexical_category .
   ?lexical_category rdfs:label ?lexical_categoryLabel.
