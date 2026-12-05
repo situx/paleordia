@@ -185,7 +185,7 @@ function convertDataTableData(data, columns, linkPrefixes={},linkParams={}) {
 			if(linkcount==0){
 				convertedRow[key] = '<span>' + data[i][key + 'Label'].replaceAll("<","&lt;").replaceAll(">","&gt;") +((key+'Label2' in data[i])?" "+data[i][key+'Label2']:"")+ '</span>';
 			}else if(linkcount==1){
-				thelink=(linkPrefixes[key] || "") + addParamsToLink(detectCorrectParameter(data[i][key].replace("http://www.wikidata.org/entity/","").replace("http://www.wikidata.org/prop/direct/","")),key,linkParams,data[i][key+'Label']+((key+'Label2' in data[i])?" "+data[i][key+'Label2']:""))
+				thelink=(linkPrefixes[key] || "") + addParamsToLink(detectCorrectParameter(data[i][key].replace("http://www.wikidata.org/entity/","").replace("http://www.wikidata.org/prop/direct/","")),key,linkParams,data[i][key+'Label']))
 				temp = '<a href="'
 				if(thelink.includes("<a ")){
 					temp+=thelink.substring(0,thelink.indexOf("<a "))
