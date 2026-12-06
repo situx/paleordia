@@ -101,7 +101,7 @@ SELECT ?lexeme
       }
       
       BIND(COALESCE(?shortName, "") AS ?dictPrefix)
-      BIND(IF(?dictPrefix != "", CONCAT(?dictPrefix, ": ", ?namedAs), STR(?namedAs)) AS ?dictEntry)
+      BIND(IF(?dictPrefix != "", CONCAT(?dictPrefix, ":&nbsp;", REPLACE(STR(?namedAs), " ", "&nbsp;")), REPLACE(STR(?namedAs), " ", "&nbsp;")) AS ?dictEntry)
     }
     GROUP BY ?lexeme
   }
