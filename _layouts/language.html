@@ -92,7 +92,7 @@ SELECT ?lexeme
   ?lexical_category rdfs:label ?lexical_categoryLabel.
   FILTER(LANG(?lexical_categoryLabel) = "en")
   OPTIONAL {
-    SELECT ?lexeme (GROUP_CONCAT(DISTINCT ?dictEntry; SEPARATOR = ", ") AS ?lexDictNames) WHERE {
+    SELECT ?lexeme (GROUP_CONCAT(DISTINCT ?dictEntry; SEPARATOR = ",<br/>") AS ?lexDictNames) WHERE {
       ?lexeme p:P1343 ?stmt .
       ?stmt pq:P1810 ?namedAs .
       
