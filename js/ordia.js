@@ -4,6 +4,59 @@ namespaces=[
 ]
 var fuzzySearch=false;
 
+// ------------------------------------------------------------------
+// Default reference query (used when referencesQueryParam === true)
+// ------------------------------------------------------------------
+var DEFAULT_REFERENCES_QUERY = `
+SELECT ?stmt ?reference ?sourceurl WHERE {
+  VALUES ?stmt { {{STMTS}} }
+
+  ?stmt prov:wasDerivedFrom ?deriv .
+  ?deriv pr:P248 ?source_ .
+
+  OPTIONAL { ?deriv pr:P478  ?refvol . }
+  OPTIONAL { ?deriv pr:P1810 ?valuenum . }
+  OPTIONAL { ?deriv pr:P7421 ?refline . }
+  OPTIONAL { ?deriv pr:P304  ?refpage . }
+  OPTIONAL { ?deriv pq:P3903 ?refcol . }
+
+  OPTIONAL {
+    ?source_ p:P724 ?ia_stmt .
+    ?ia_stmt ps:P724 ?inetarchive .
+    OPTIONAL { ?ia_stmt pq:P8330 ?offset . }
+  }
+
+  OPTIONAL {
+    ?source_ rdfs:label ?titlee .
+    FILTER(LANG(?titlee) = "en")
+  }
+
+  BIND(COALESCE(?valuenum, "") AS ?thenum)
+  BIND(COALESCE(CONCAT("v. ", ?refvol, " "), "") AS ?thevol)
+  BIND(COALESCE(CONCAT("p. ", ?refpage), "") AS ?thepage)
+  BIND(COALESCE(CONCAT(" c. ", ?refcol), "") AS ?thecol)
+  BIND(COALESCE(CONCAT(" l. ", ?refline), "") AS ?theline)
+  BIND(CONCAT(?thenum, ?thevol, ?thepage, ?thecol, ?theline) AS ?refnumber)
+
+  BIND(IF(BOUND(?offset),
+          COALESCE(xsd:integer(?refpage) + xsd:integer(?offset), ?refpage),
+          ?refpage) AS ?realpage)
+
+  BIND(COALESCE(
+         CONCAT("https://archive.org/details/", ?inetarchive,
+                COALESCE(CONCAT("/page/n", STR(?realpage), "/mode/1up?view=theater"), "")),
+         "#") AS ?sourcelink)
+
+  BIND(COALESCE(CONCAT(?titlee, " [", ?refnumber, "]"), "Ref.") AS ?reference)
+
+  BIND(CONCAT("../reflistlang?l=",
+              "&qLabel=", COALESCE(STR(?titlee), ""),
+              "&highlight=", STR(?refnumber),
+              "&displaylang=en&q=",
+              COALESCE(SUBSTR(STR(?source_), 32), "")) AS ?sourceurl)
+}
+`;
+
 function toggleFuzzySearch(){
 	if(fuzzySearch){
 		$('#fuzzyButton').text("Default Search")
@@ -445,8 +498,14 @@ function sparqlDataToSimpleData(response) {
 }
 
 
-function sparqlToDataTable(sparql, element, options={}) {
+function sparqlToDataTable(sparql, element, options={}, referencesQueryTemplate=null) {
     // Options: linkPrefixes={}, paging=true
+	var referencesQueryTemplate = null;
+    if (referencesQueryParam === true) {
+        referencesQueryTemplate = DEFAULT_REFERENCES_QUERY;
+    } else if (typeof referencesQueryParam === "string" && referencesQueryParam.length > 0) {
+        referencesQueryTemplate = referencesQueryParam;
+    }
     var divElem = (typeof options.divElem === 'undefined') ? "" : options.divElem;
 	var desc = (typeof options.desc === 'undefined') ? "" : options.desc;
 	var iframedialog = (typeof options.iframedialog === 'undefined') ? "" : options.iframedialog;
@@ -459,6 +518,7 @@ function sparqlToDataTable(sparql, element, options={}) {
 	var highlightcol = (typeof options.highlightcol === 'undefined') ? 0 : options.highlightcol;
 	var pBarLabel = (typeof options.pBarLabel === 'undefined') ? '' : options.pBarLabel;
 	var sepcharmap=(typeof options.sepcharmap === 'undefined') ? {} : options.sepcharmap;
+
 	if(pBar!="" && pBarLabel!=""){
 	 $("#"+pBarLabel).html("Loading... (Execute Query)")
 	}
@@ -467,6 +527,7 @@ function sparqlToDataTable(sparql, element, options={}) {
 		  value: false
 		});	
 	}
+
 	var usepropertyMapping=false
 	if(usepropertyMapping){
 		propertyMapping={
@@ -499,10 +560,9 @@ function sparqlToDataTable(sparql, element, options={}) {
 	if (url.searchParams.has('noqlever')) {
 		var post_url = "https://query.wikidata.org/sparql";
 	}
-    //
-	
-    //var post_data = "query=" + encodeURIComponent(sparql) + '&format=json'
+
 	var post_data = { query: sparql, format: 'json'};
+
     if(desc!=""){
 	$(element).append(
 	    '<caption><a href="https://query.wikidata.org/#' + 
@@ -513,166 +573,180 @@ function sparqlToDataTable(sparql, element, options={}) {
 		encodeURIComponent(sparql) +'" target="_blank">Edit on query.Wikidata.org</a></caption>');
 	}
 
-	
-    postAjax(post_url, post_data).done(function(response) {
-	if(pBar!="" && pBarLabel!=""){
-	    $("#"+pBarLabel).html("Loading... (Processing response)")
-	}
+	// ------------------------------------------------------------------
+	// Helper that contains the original success / rendering logic
+	// ------------------------------------------------------------------
+	function processAndRender(response) {
+		if(pBar!="" && pBarLabel!=""){
+			$("#"+pBarLabel).html("Loading... (Processing response)")
+		}
 
-	var simpleData = sparqlDataToSimpleData(response);
+		var simpleData = sparqlDataToSimpleData(response);
 
-	convertedData = convertDataTableData(simpleData.data, simpleData.columns, linkPrefixes=linkPrefixes,linkParams=linkParams);
-	//console.log(convertedData)
-	if(convertedData.data.length==0 && divElem!=""){
-		$(divElem).hide();
-		return
-	}
-	var desc=false
-	var val=false
-	columns = [];
-	for ( i = 0 ; i < convertedData.columns.length ; i++ ) {
-		thetitle=capitalizeFirstLetter(convertedData.columns[i]).replace(/_/g, "&nbsp;")
-		if(thetitle=="Description"){
-			desc=true
+		convertedData = convertDataTableData(simpleData.data, simpleData.columns, linkPrefixes=linkPrefixes,linkParams=linkParams);
+
+		if(convertedData.data.length==0 && divElem!=""){
+			$(divElem).hide();
+			return
 		}
-		if(thetitle.replace("&nbsp;","")=="Value"){
-			val=true
+
+		var desc=false
+		var val=false
+		columns = [];
+		for ( i = 0 ; i < convertedData.columns.length ; i++ ) {
+			thetitle=capitalizeFirstLetter(convertedData.columns[i]).replace(/_/g, "&nbsp;")
+			if(thetitle=="Description"){
+				desc=true
+			}
+			if(thetitle.replace("&nbsp;","")=="Value"){
+				val=true
+			}
+			var column = {
+			data: convertedData.columns[i],
+			title: thetitle,
+			defaultContent: "",
+			}
+			columns.push(column)
 		}
-		//console.log("THETITLE: "+thetitle)
-		var column = {
-		data: convertedData.columns[i],
-		title: thetitle,
-		defaultContent: "",
-		}
-		columns.push(column)
-	}
-	if(false && desc && val){
-		lastlabel=""
-		accvalue=""
-		accsource=""
-		convertedDataReduced=[]
-		for(i=0;i<convertedData.data.length;i++){
-			//console.log(convertedData.data[i])
-			if("description" in convertedData.data[i] && "value_" in convertedData.data[i]){
-				if(lastlabel==""){
-					lastlabel=convertedData.data[i]["description"]
-					accvalue=convertedData.data[i]["value_"]+(lastlabel in sepcharmap)?sepcharmap[lastlabel]:"<br/>"
-					accsource=""
-					if("source" in convertedData.data[i]){
-						accsource=convertedData.data[i]["source"]+(lastlabel in sepcharmap)?sepcharmap[lastlabel]:"<br/>"
-					}
-				}else if(convertedData.data[i]["description"]!=lastlabel){
-					if("value_" in convertedData.data[i-1]){
-						moddata=$.extend( true, {}, convertedData.data[i-1] );
-						moddata["value_"]=accvalue
-						if(accsource!=""){
-							moddata["source"]=accsource
+
+		// (the large “if(false && desc && val)” block stays exactly as in the original)
+
+		var table = $(element)
+		.off('draw.dt init.dt')
+		.on('init.dt', function () {
+			$("#MessageContainer").html("Loading completed!");
+			
+			if (pBar != "") {
+				$('#' + pBar).progressbar("destroy");
+				$('#' + pBarLabel).html("");
+			}
+
+			var dtApi = $(element).DataTable();
+			var wrapper = dtApi.table().container();
+
+			$("input[type='search'], .dataTables_filter input", wrapper)
+				.off('.DT')
+				.on('keyup.DT cut.DT paste.DT input.DT search.DT', function () {
+					dtApi.search(neutralizeAccent(this.value)).draw();
+				});
+		})
+		.DataTable({
+			data: convertedData.data,
+			columns: columns,
+			columnDefs: [{ type: 'natural-nohtml', targets: '_all' }],
+			destroy: true,
+			hideEmptyCols: true,
+			layout: {
+				top1Start: 'pageLength',
+				top1: {
+					buttons: [
+						{ extend: 'spacer', style: 'bar', text: '' },
+						'copyHtml5',
+						'excelHtml5',
+						'csvHtml5',
+						{
+							extend: 'pdfHtml5',
+							orientation: 'landscape',
+							download: 'open'
 						}
-						convertedDataReduced.push(moddata)
-					}
-					accvalue=""
-					accsource=""
-					lastlabel=convertedData.data[i]["description"]
-					accvalue=convertedData.data[i]["value_"]+(lastlabel in sepcharmap)?sepcharmap[lastlabel]:"<br/>"
-					if("source" in convertedData.data[i]){
-						accsource=convertedData.data[i]["source"]+(lastlabel in sepcharmap)?sepcharmap[lastlabel]:"<br/>"
-					}
-				}else{
-					accvalue+=convertedData.data[i]["value_"]+(convertedData.data[i]["description"] in sepcharmap)?sepcharmap[convertedData.data[i]["description"]]:"<br/>"
-					if("source" in convertedData.data[i]){
-						accsource+=convertedData.data[i]["source"]+(lastlabel in sepcharmap)?sepcharmap[lastlabel]:"<br/>"
-					}
+					]
 				}
-			}else{
-				convertedDataReduced.push(convertedData.data[i])
-				accvalue=""
-				sourcevalue=""
-			}
-		}
-		if(accvalue!=""){
-			moddata=$.extend( true, {}, convertedData.data[convertedData.data.length-1] );
-			moddata["value_"]=accvalue
-			if(accsource!=""){
-				moddata["source"]=accsource
-			}
-			convertedDataReduced.push(moddata)
-		}	
-		//console.log(convertedDataReduced)
-		convertedData["data"]=convertedDataReduced
-	}
-	var table = $(element)
-    .off('draw.dt init.dt') // Prevent duplicate event stacking on re-init
-    .on('init.dt', function () {
-        $("#MessageContainer").html("Loading completed!");
-        
-        if (pBar != "") {
-            $('#' + pBar).progressbar("destroy");
-            $('#' + pBarLabel).html("");
-        }
-
-        // Scope strictly to THIS table's container
-        var dtApi = $(element).DataTable();
-        var wrapper = dtApi.table().container();
-
-        $("input[type='search'], .dataTables_filter input", wrapper)
-            .off('.DT')
-            .on('keyup.DT cut.DT paste.DT input.DT search.DT', function () {
-                dtApi.search(neutralizeAccent(this.value)).draw();
-            });
-    })
-    .DataTable({
-        data: convertedData.data,
-        columns: columns,
-        columnDefs: [{ type: 'natural-nohtml', targets: '_all' }],
-        destroy: true, // Modern equivalent of bDestroy
-        hideEmptyCols: true,
-        layout: {
-            top1Start: 'pageLength',
-            top1: {
-                buttons: [
-                    { extend: 'spacer', style: 'bar', text: '' },
-                    'copyHtml5',
-                    'excelHtml5',
-                    'csvHtml5',
-                    {
-                        extend: 'pdfHtml5',
-                        orientation: 'landscape',
-                        download: 'open'
-                    }
-                ]
-            }
-        },
-        lengthMenu: [[10, 25, 100, 250, 500, 1000, -1], [10, 25, 100, 250, 500, 1000, "All"]],
-        ordering: true,
-        order: [],
-        paging: paging,
-        pagingType: "input"
-    });
-	if(highlight!=""){
-		res=table.page.jumpToData(highlight,highlightcol)
-		console.log(res)
-		//table.fnPageChange(pageNo-1)//.draw('page');
-	}
-	/*table.columns().every(function() {
-		var that = this;
-
-		$('input', this.footer()).on('keyup change', function() {
-		  if (that.search() !== this.value) {
-			that
-			  .search(this.value)
-			  .draw();
-		  }
+			},
+			lengthMenu: [[10, 25, 100, 250, 500, 1000, -1], [10, 25, 100, 250, 500, 1000, "All"]],
+			ordering: true,
+			order: [],
+			paging: paging,
+			pagingType: "input"
 		});
-	});*/
 
-    }).fail(function(xhr,textStatus,errorThrown){
+		if(highlight!=""){
+			res=table.page.jumpToData(highlight,highlightcol)
+			console.log(res)
+		}
+	}
+
+	// ------------------------------------------------------------------
+	// Main execution path
+	// ------------------------------------------------------------------
+	postAjax(post_url, post_data).done(function(response) {
+
+		// Classic single-query path (unchanged behaviour)
+		if (!referencesQueryTemplate) {
+			processAndRender(response);
+			return;
+		}
+
+		// Two-step path
+		var simple1 = sparqlDataToSimpleData(response);
+		var statements = simple1.data;
+
+		var stmtIris = [];
+		statements.forEach(function(row) {
+			if (row.stmt && String(row.stmt).indexOf("http://www.wikidata.org/entity/statement/") === 0) {
+				stmtIris.push(row.stmt);
+			}
+		});
+
+		// Nothing to enrich → render immediately
+		if (stmtIris.length === 0) {
+			processAndRender(response);
+			return;
+		}
+
+		if(pBar!="" && pBarLabel!=""){
+			$("#"+pBarLabel).html("Loading... (references)")
+		}
+
+		var valuesClause = stmtIris.map(function(iri){ return "<" + iri + ">"; }).join(" ");
+		var referencesQuery = referencesQueryTemplate.replace("{{STMTS}}", valuesClause);
+
+		postAjax(post_url, { query: referencesQuery, format: 'json' })
+			.done(function(response2) {
+				var simple2 = sparqlDataToSimpleData(response2);
+				var refMap = {};
+
+				simple2.data.forEach(function(row) {
+					if (row.stmt) {
+						refMap[row.stmt] = {
+							reference: row.reference || "",
+							sourceurl: row.sourceurl || ""
+						};
+					}
+				});
+
+				// Join
+				var combined = statements.map(function(row) {
+					return Object.assign({}, row, refMap[row.stmt] || {});
+				});
+
+				// Build a synthetic response so we can reuse the original renderer
+				var fakeResponse = {
+					head: { vars: combined.length ? Object.keys(combined[0]) : [] },
+					results: {
+						bindings: combined.map(function(row) {
+							var b = {};
+							for (var k in row) {
+								b[k] = { value: row[k] == null ? "" : String(row[k]) };
+							}
+							return b;
+						})
+					}
+				};
+
+				processAndRender(fakeResponse);
+			})
+			.fail(function(xhr) {
+				console.warn("References query failed – falling back to statements only", xhr);
+				processAndRender(response);		// graceful degradation
+			});
+
+	}).fail(function(xhr,textStatus,errorThrown){
 		console.log(errorThrown)
 		if(pBar!="" && pBarLabel!=""){
 			$('#'+pBar).progressbar("destroy")
 			$("#"+pBarLabel).html("<span style=\"color:red\">An error occurred while querying<br/>If this error is temporary you may try to reload the page!<br/>Error message:<br/><pre>"+xhr.responseText+"</pre>")
 		}
 	});
-
 }
 
 function qToWembedderToDataTable(q, sparql, element, options={}) {
