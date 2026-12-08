@@ -498,7 +498,7 @@ function sparqlDataToSimpleData(response) {
 }
 
 
-function sparqlToDataTable(sparql, element, options={}, referencesQueryTemplate=null) {
+function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=null) {
     // Options: linkPrefixes={}, paging=true
 	var referencesQueryTemplate = null;
     if (referencesQueryParam === true) {
