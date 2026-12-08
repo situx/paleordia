@@ -709,42 +709,51 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 		var valuesClause = stmtIris.map(function(iri){ return "<" + iri + ">"; }).join(" ");
 		var referencesQuery = referencesQueryTemplate.replace("{{STMTS}}", valuesClause);
 
-		postAjax(post_url, { query: referencesQuery, format: 'json' })
-			.done(function(response2) {
+	postAjax(post_url, { query: referencesQuery, format: 'json' }).done(function(response2) {
 				var simple2 = sparqlDataToSimpleData(response2);
 				var refMap = {};
 
 				simple2.data.forEach(function(row) {
 					if (row.stmt) {
-						refMap[row.stmt] = {
-							reference: row.reference || "",
-							referenceLabel: row.referenceLabel || ""
-						};
+						var refRow = Object.assign({}, row);
+						delete refRow.stmt;
+						refMap[row.stmt] = refRow;
 					}
 				});
 
-				// Join
-				var combined = statements.map(function(row) {
-				  var merged = Object.assign({}, row, refMap[row.stmt] || {});
-				  delete merged.stmt;
-				  return merged;
+				// Merge head.vars from both responses (excluding 'stmt', preserving order, no duplicates)
+				var vars1 = (response.head && response.head.vars) || [];
+				var vars2 = (response2.head && response2.head.vars) || [];
+				var mergedVars = [];
+				vars1.concat(vars2).forEach(function(v) {
+					if (v !== "stmt" && mergedVars.indexOf(v) === -1) {
+						mergedVars.push(v);
+					}
 				});
-				console.log(combined)
 
-				// Build a synthetic response so we can reuse the original renderer
+				// Join rows
+				var combined = statements.map(function(row) {
+					var merged = Object.assign({}, row, refMap[row.stmt] || {});
+					delete merged.stmt;
+					return merged;
+				});
+
+				// Build synthetic SPARQL JSON response with merged variables
 				var fakeResponse = {
-					head: { vars: combined.length ? Object.keys(combined[0]) : [] },
+					head: { vars: mergedVars },
 					results: {
 						bindings: combined.map(function(row) {
 							var b = {};
-							for (var k in row) {
-								b[k] = { value: row[k] == null ? "" : String(row[k]) };
-							}
+							mergedVars.forEach(function(k) {
+								b[k] = {
+									type: "literal",
+									value: row[k] == null ? "" : String(row[k])
+								};
+							});
 							return b;
 						})
 					}
 				};
-				console.log(fakeResponse)
 
 				processAndRender(fakeResponse);
 			})
