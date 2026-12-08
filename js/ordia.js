@@ -11,7 +11,7 @@ var DEFAULT_REFERENCES_QUERY = `
 SELECT ?stmt ?reference ?sourceurl WHERE {
   VALUES ?stmt { {{STMTS}} }
 
-  ?stmt prov:wasDerivedFrom ?deriv .
+?stmt prov:wasDerivedFrom ?deriv .
   ?deriv pr:P248 ?source_ .
 
   OPTIONAL { ?deriv pr:P478  ?refvol . }
@@ -20,11 +20,13 @@ SELECT ?stmt ?reference ?sourceurl WHERE {
   OPTIONAL { ?deriv pr:P304  ?refpage . }
   OPTIONAL { ?deriv pq:P3903 ?refcol . }
 
-  OPTIONAL {
-    ?source_ p:P724 ?ia_stmt .
-    ?ia_stmt ps:P724 ?inetarchive .
-    OPTIONAL { ?ia_stmt pq:P8330 ?offset . }
-  }
+OPTIONAL{?source_ p:P724 ?inetarchive_stat . 
+?inetarchive_stat ps:P724 ?inetarchive . 
+OPTIONAL{?inetarchive_stat pq:P8330 ?offset .} 
+OPTIONAL{?inetarchive_stat pq:P478 ?inettvol . }}
+	BIND(COALESCE(?inettvol, "") As ?inetvol)
+	BIND(COALESCE(?refvol, "") As ?refvoll)
+FILTER(?inetvol=?refvoll)
 
   OPTIONAL {
     ?source_ rdfs:label ?titlee .
@@ -39,15 +41,20 @@ SELECT ?stmt ?reference ?sourceurl WHERE {
   BIND(CONCAT(?thenum, ?thevol, ?thepage, ?thecol, ?theline) AS ?refnumber)
 
   BIND(IF(BOUND(?offset),
-          COALESCE(xsd:integer(?refpage) + xsd:integer(?offset), ?refpage),
+          COALESCE(xsd:integer(?refpage) +  xsd:integer(?offset), ?refpage),
           ?refpage) AS ?realpage)
 
   BIND(COALESCE(
          CONCAT("https://archive.org/details/", ?inetarchive,
                 COALESCE(CONCAT("/page/n", STR(?realpage), "/mode/1up?view=theater"), "")),
-         "#") AS ?sourcelink)
+         "") AS ?sourcelink)
 
-  BIND(COALESCE(CONCAT(?titlee, " [", ?refnumber, "]"), "Ref.") AS ?reference)
+  BIND(COALESCE(CONCAT(?titlee, " [", ?refnumber, "] ",
+  IF(
+          STRLEN(?sourcelink) > 0,
+          CONCAT('<a href="',?sourcelink,'" target="_blank" rel="noopener noreferrer">↗</a>'),''),
+          ""
+        ), "Ref.") AS ?reference)
 
   BIND(CONCAT("../reflistlang?l=",
               "&qLabel=", COALESCE(STR(?titlee), ""),
