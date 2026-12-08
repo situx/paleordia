@@ -4,6 +4,7 @@ layout: base
 
 <script type="text/javascript">
  lexemeSparql = `
+
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 PREFIX dct: <http://purl.org/dc/terms/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -12,20 +13,11 @@ PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
-PREFIX pr: <http://www.wikidata.org/prop/reference/>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-PREFIX dct: <http://purl.org/dc/terms/>
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX wikibase: <http://wikiba.se/ontology#>
-PREFIX wd: <http://www.wikidata.org/entity/>
-PREFIX p: <http://www.wikidata.org/prop/>
-PREFIX ps: <http://www.wikidata.org/prop/statement/>
-PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 SELECT ?relation ?value ?valueLabel ?stmt WHERE {
 
-  # ------------------------------------------------------------------
-  # 1. Ordinary properties (no lexeme values, no lemma)
-  # ------------------------------------------------------------------
+  # 1. Ordinary properties
   {
     VALUES (?claim ?ps ?relation ?ord) {
       (dct:language              dct:language              "Language"                   1)
@@ -55,20 +47,25 @@ SELECT ?relation ?value ?valueLabel ?stmt WHERE {
     }
 
     BIND(?val AS ?value)
-    OPTIONAL { ?val rdfs:label ?lab . FILTER(LANG(?lab) = "en") }
+
+    OPTIONAL {
+      ?val rdfs:label ?lab .
+      FILTER(LANG(?lab) = "en")
+    }
+
     BIND(COALESCE(?lab, STR(?val)) AS ?valueLabel)
   }
 
-  # ------------------------------------------------------------------
-  # 2. Lemma – only the joined version (order 0)
-  # ------------------------------------------------------------------
+  # 2. Lemma
   UNION
   {
     {
-      SELECT (GROUP_CONCAT(?lem; separator=" / ") AS ?joinedLemma) WHERE {
+      SELECT (GROUP_CONCAT(?lem; separator=" / ") AS ?joinedLemma)
+      WHERE {
         wd:${ l } wikibase:lemma ?lem .
       }
     }
+
     BIND("Lemma" AS ?relation)
     BIND(?joinedLemma AS ?value)
     BIND(?joinedLemma AS ?valueLabel)
@@ -76,13 +73,12 @@ SELECT ?relation ?value ?valueLabel ?stmt WHERE {
     BIND(0 AS ?ord)
   }
 
-  # ------------------------------------------------------------------
-  # 3. Lexeme-valued properties – only joined lemmas (orders 10,12,14,17)
-  # ------------------------------------------------------------------
+  # 3. Lexeme-valued properties
   UNION
   {
     {
-      SELECT ?val (GROUP_CONCAT(?lem; separator=" / ") AS ?joined) WHERE {
+      SELECT ?val (GROUP_CONCAT(?lem; separator=" / ") AS ?joined)
+      WHERE {
         ?val wikibase:lemma ?lem .
       }
       GROUP BY ?val
@@ -97,19 +93,19 @@ SELECT ?relation ?value ?valueLabel ?stmt WHERE {
 
     wd:${ l } ?claim ?stmt .
     ?stmt ?ps ?val .
+
     FILTER(BOUND(?joined))
 
     BIND(?val AS ?value)
     BIND(?joined AS ?valueLabel)
   }
 
-  # ------------------------------------------------------------------
-  # 4. Reverse “lexeme derived from this lexeme” (order 13)
-  # ------------------------------------------------------------------
+  # 4. Reverse: Lexeme derived from this lexeme
   UNION
   {
     {
-      SELECT ?other (GROUP_CONCAT(?lem; separator=" / ") AS ?joined) WHERE {
+      SELECT ?other (GROUP_CONCAT(?lem; separator=" / ") AS ?joined)
+      WHERE {
         ?other p:P5191/ps:P5191 wd:${ l } .
         ?other wikibase:lemma ?lem .
       }
@@ -123,15 +119,9 @@ SELECT ?relation ?value ?valueLabel ?stmt WHERE {
     BIND(?other AS ?stmt)
   }
 
-  # ------------------------------------------------------------------
-  # 5. Described by source (P1343) – order 18
-  # ------------------------------------------------------------------
-UNION
+  # 5. Described by source (P1343)
+  UNION
   {
-    # ------------------------------------------------------------------
-    # Described by source (P1343) – order 18
-    # Text first, then upright-arrow link
-    # ------------------------------------------------------------------
     wd:${ l } p:P1343 ?stmt .
     ?stmt ps:P1343 ?source_ .
 
@@ -139,50 +129,98 @@ UNION
     BIND(?source_ AS ?value)
     BIND(18 AS ?ord)
 
-    OPTIONAL { ?stmt pq:P478  ?refvol . }
+    OPTIONAL { ?stmt pq:P478 ?refvol . }
+
+  
+
     OPTIONAL { ?stmt pq:P1810 ?valuenum . }
     OPTIONAL { ?stmt pq:P7421 ?refline . }
     OPTIONAL { ?stmt pq:P304  ?refpage . }
     OPTIONAL { ?stmt pq:P3903 ?refcol . }
 
-    OPTIONAL {
-      ?source_ p:P724 ?ia_stmt .
-      ?ia_stmt ps:P724 ?inetarchive .
-      OPTIONAL { ?ia_stmt pq:P8330 ?offset . }
-    }
 
+OPTIONAL{?source_ p:P724 ?inetarchive_stat . 
+?inetarchive_stat ps:P724 ?inetarchive . 
+OPTIONAL{?inetarchive_stat pq:P8330 ?offset .} 
+OPTIONAL{?inetarchive_stat pq:P478 ?inettvol . }}
+	BIND(COALESCE(?inettvol, "") As ?inetvol)
+	BIND(COALESCE(?refvol, "") As ?refvoll)
+FILTER(?inetvol=?refvoll)
     OPTIONAL {
       ?source_ rdfs:label ?titlee .
       FILTER(LANG(?titlee) = "en")
     }
 
     BIND(COALESCE(?valuenum, "") AS ?thenum)
-    BIND(COALESCE(CONCAT("v. ", ?refvol, " "), "") AS ?thevol)
-    BIND(COALESCE(CONCAT("p. ", ?refpage), "") AS ?thepage)
-    BIND(COALESCE(CONCAT(" c. ", ?refcol), "") AS ?thecol)
-    BIND(COALESCE(CONCAT(" l. ", ?refline), "") AS ?theline)
-    BIND(CONCAT(?thenum, ?thevol, ?thepage, ?thecol, ?theline) AS ?refnumber)
 
-    BIND(IF(BOUND(?offset),
-            COALESCE(xsd:integer(?refpage) + xsd:integer(?offset), ?refpage),
-            ?refpage) AS ?realpage)
+    BIND(COALESCE(CONCAT("v. ", STR(?refvol), " "), "") AS ?thevol)
+    BIND(COALESCE(CONCAT("p. ", STR(?refpage)), "") AS ?thepage)
+    BIND(COALESCE(CONCAT(" c. ", STR(?refcol)), "") AS ?thecol)
+    BIND(COALESCE(CONCAT(" l. ", STR(?refline)), "") AS ?theline)
 
-    # Build the target URL (Internet Archive preferred)
     BIND(
-      IF(BOUND(?inetarchive),
-         CONCAT("https://archive.org/details/", ?inetarchive,
-                COALESCE(CONCAT("/page/n", STR(?realpage), "/mode/1up?view=theater"), "")),
-         CONCAT("https://www.wikidata.org/wiki/", STRAFTER(STR(?source_), "http://www.wikidata.org/entity/"))
-      ) AS ?link
+      CONCAT(?thenum, ?thevol, ?thepage, ?thecol, ?theline)
+      AS ?refnumber
     )
 
-    # Final label: "Title [v. x p. y] ↗"
+    # Calculate Internet Archive page number
+    BIND(
+      IF(
+        BOUND(?refpage),
+        IF(
+          BOUND(?offset),
+          STR(xsd:integer(?refpage) + xsd:integer(?offset)),
+          STR(?refpage)
+        ),
+        ""
+      )
+      AS ?realpage
+    )
+
+    # Build target URL (Internet Archive preferred)
+    BIND(
+      IF(
+        BOUND(?inetarchive),
+        CONCAT(
+          "https://archive.org/details/",
+          STR(?inetarchive),
+          IF(
+            STRLEN(?realpage) > 0,
+            CONCAT("/page/n", ?realpage, "/mode/1up?view=theater"),
+            ""
+          )
+        ),
+        CONCAT(
+          "https://www.wikidata.org/wiki/",
+          STRAFTER(
+            STR(?source_),
+            "http://www.wikidata.org/entity/"
+          )
+        )
+      )
+      AS ?link
+    )
+
+    # Final label with external link
     BIND(
       CONCAT(
-        COALESCE(?titlee, STRAFTER(STR(?source_), "http://www.wikidata.org/entity/")),
-        IF(BOUND(?refnumber) && STRLEN(?refnumber) > 0, CONCAT(" [", ?refnumber, "]"), ""),
-        " <a href=\"", ?link, "\" target=\"_blank\">↗</a>"
-      ) AS ?valueLabel
+        COALESCE(
+          ?titlee,
+          STRAFTER(
+            STR(?source_),
+            "http://www.wikidata.org/entity/"
+          )
+        ),
+        IF(
+          STRLEN(?refnumber) > 0,
+          CONCAT(" [", ?refnumber, "]"),
+          ""
+        ),
+        ' <a href="',
+        ?link,
+        '" target="_blank" rel="noopener noreferrer">↗</a>'
+      )
+      AS ?valueLabel
     )
   }
 }
