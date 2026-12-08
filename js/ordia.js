@@ -587,7 +587,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 		if(pBar!="" && pBarLabel!=""){
 			$("#"+pBarLabel).html("Loading... (Processing response)")
 		}
-
+		console.log(response)
 		var simpleData = sparqlDataToSimpleData(response);
 
 		convertedData = convertDataTableData(simpleData.data, simpleData.columns, linkPrefixes=linkPrefixes,linkParams=linkParams);
