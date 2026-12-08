@@ -8,7 +8,7 @@ var fuzzySearch=false;
 // Default reference query (used when referencesQueryParam === true)
 // ------------------------------------------------------------------
 var DEFAULT_REFERENCES_QUERY = `
-SELECT ?stmt ?reference ?sourceurl WHERE {
+SELECT ?stmt ?reference ?referenceLabel WHERE {
   VALUES ?stmt { {{STMTS}} }
 
 ?stmt prov:wasDerivedFrom ?deriv .
