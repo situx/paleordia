@@ -727,6 +727,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 				  delete merged.stmt;
 				  return merged;
 				});
+				console.log(combined)
 
 				// Build a synthetic response so we can reuse the original renderer
 				var fakeResponse = {
@@ -741,6 +742,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 						})
 					}
 				};
+				console.log(fakeResponse)
 
 				processAndRender(fakeResponse);
 			})
