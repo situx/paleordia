@@ -54,13 +54,13 @@ FILTER(?inetvol=?refvoll)
           STRLEN(?sourcelink) > 0,
           CONCAT('<a href="',?sourcelink,'" target="_blank" rel="noopener noreferrer">↗</a>'),''),
           ""
-        ), "Ref.") AS ?reference)
+        ), "Ref.") AS ?referenceLabel)
 
   BIND(CONCAT("../reflistlang?l=",
               "&qLabel=", COALESCE(STR(?titlee), ""),
               "&highlight=", STR(?refnumber),
               "&displaylang=en&q=",
-              COALESCE(SUBSTR(STR(?source_), 32), "")) AS ?sourceurl)
+              COALESCE(SUBSTR(STR(?source_), 32), "")) AS ?reference)
 }
 `;
 
@@ -716,14 +716,16 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 					if (row.stmt) {
 						refMap[row.stmt] = {
 							reference: row.reference || "",
-							sourceurl: row.sourceurl || ""
+							referenceLabel: row.referenceLabel || ""
 						};
 					}
 				});
 
 				// Join
 				var combined = statements.map(function(row) {
-					return Object.assign({}, row, refMap[row.stmt] || {});
+				  var merged = Object.assign({}, row, refMap[row.stmt] || {});
+				  delete merged.stmt;
+				  return merged;
 				});
 
 				// Build a synthetic response so we can reuse the original renderer
