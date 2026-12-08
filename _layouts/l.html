@@ -10,23 +10,43 @@ PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
-SELECT ?relation ?value ?stmt WHERE {
+PREFIX dct: <http://purl.org/dc/terms/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+SELECT ?relation ?value ?valueLabel ?stmt WHERE {
   {
+    # Core properties
     VALUES (?pred ?relation) {
       (wikibase:lemma            "Lemma")
       (dct:language              "Language")
       (wikibase:lexicalCategory  "Lexical category")
     }
-    wd:${ l } ?pred ?val .
+    wd:L1041719 ?pred ?val .
+
+    BIND(?val AS ?value)
+
     OPTIONAL {
       ?val rdfs:label ?lab .
       FILTER(LANG(?lab) = "en")
     }
-    BIND(IF(?pred = wikibase:lemma, STR(?val), COALESCE(?lab, STR(?val))) AS ?value)
-    BIND(?val AS ?stmt)          # dummy for core properties
+    OPTIONAL { ?val wikibase:lemma ?lemma }
+
+    # valueLabel logic
+    BIND(
+      IF(isIRI(?val),
+         COALESCE(?lab, ?lemma, STR(?val)),   # URI → prefer label
+         STR(?val)                            # literal → just the string
+      ) AS ?valueLabel
+    )
+
+    BIND(?val AS ?stmt)   # dummy for core properties
   }
   UNION
   {
+    # Statement properties
     VALUES (?claim ?ps ?relation) {
       (p:P7481  ps:P7481  "Dialect")
       (p:P5187  ps:P5187  "Word stem")
@@ -42,15 +62,24 @@ SELECT ?relation ?value ?stmt WHERE {
       (p:P1343  ps:P1343  "Described by source")
       (p:P5191  ps:P5191  "Derived from lexeme")
     }
-    wd:${ l } ?claim ?stmt .
+    wd:L1041719 ?claim ?stmt .
     ?stmt ?ps ?val .
+
+    BIND(?val AS ?value)
 
     OPTIONAL {
       ?val rdfs:label ?lab .
       FILTER(LANG(?lab) = "en")
     }
     OPTIONAL { ?val wikibase:lemma ?lemma }
-    BIND(COALESCE(?lab, ?lemma, STR(?val)) AS ?value)
+
+    # valueLabel logic
+    BIND(
+      IF(isIRI(?val),
+         COALESCE(?lab, ?lemma, STR(?val)),   # URI → prefer label
+         STR(?val)                            # literal → just the string
+      ) AS ?valueLabel
+    )
   }
 }
 `
