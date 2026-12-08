@@ -592,6 +592,8 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 
 		convertedData = convertDataTableData(simpleData.data, simpleData.columns, linkPrefixes=linkPrefixes,linkParams=linkParams);
 
+		console.log(convertedData)
+
 		if(convertedData.data.length==0 && divElem!=""){
 			$(divElem).hide();
 			return
