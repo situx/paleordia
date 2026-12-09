@@ -548,6 +548,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
     var linkPrefixes = (typeof options.linkPrefixes === 'undefined') ? {} : options.linkPrefixes;
 	var linkParams = (typeof options.linkParams === 'undefined') ? {} : options.linkParams;
     var paging = (typeof options.paging === 'undefined') ? true : options.paging;
+	var grouping = (typeof options.groupin === 'undefined') ? false : options.grouping;
     var sDom = (typeof options.sDom === 'undefined') ? 'lfrtip' : options.sDom;
 	var pBar = (typeof options.pBar === 'undefined') ? '' : options.pBar;
 	var highlight = (typeof options.highlight === 'undefined') ? '' : options.highlight;
@@ -715,6 +716,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 			hideEmptyCols: true,
 			// Notice: Do NOT hide Column 0 so single-row items still display it
 			rowGroup: {
+				enable: grouping,
 				dataSrc: function(row) {
 					// Dynamically gets the 1st column's value whether 'row' is an Array OR an Object
 					var firstColValue = Array.isArray(row) ? row[0] : Object.values(row)[0];
