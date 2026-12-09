@@ -720,44 +720,76 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 			dom: 'lBfrtip', 
 			destroy: true,
 			hideEmptyCols: true,
-			// Notice: Do NOT hide Column 0 so single-row items still display it
-			rowGroup: {
-				enable: grouping,
-				dataSrc: function(row) {
-					// Dynamically gets the 1st column's value whether 'row' is an Array OR an Object
-					var firstColValue = Array.isArray(row) ? row[0] : Object.values(row)[0];
-					
-					// Safely strips any HTML tags (e.g., <a> or <span>) and whitespace
-					return $('<div>').html(firstColValue).text().trim();
-				},
-				startRender: function(rows, group) {
+			drawCallback: function(settings) {
+				var api = this.api();
+				var rows = api.rows({ page: 'current' }).nodes();
+				var data = api.rows({ page: 'current' }).data();
 
-					// 1. Explicitly abort if grouping flag is false
-					if (!grouping) {
-						return null;
+				// Reset all rows and cells first (clean slate on every draw/page/search)
+				$(rows).show().removeClass('merged-child-row');
+				$(rows).find('td:first-child').css({
+					'border-top': '',
+					'cursor': ''
+				});
+
+				if (!isGrouped || rows.length === 0) {
+					return;
+				}
+
+				// Extract plain text from column 0 cleanly
+				function getCol0Text(rowIdx) {
+					var raw = Array.isArray(data[rowIdx]) ? data[rowIdx][0] : Object.values(data[rowIdx])[0];
+					return $('<div>').html(raw).text().trim();
+				}
+
+				// Count total occurrences across ALL filtered pages (fixes pagination splits)
+				var globalCounts = {};
+				api.rows({ search: 'applied' }).data().each(function(rowData) {
+					var raw = Array.isArray(rowData) ? rowData[0] : Object.values(rowData)[0];
+					var txt = $('<div>').html(raw).text().trim();
+					if (txt !== '') {
+						globalCounts[txt] = (globalCounts[txt] || 0) + 1;
 					}
-					// 1. Hide "No group" headers (triggered when dataSrc returns null/empty)
-					if (!group || group === 'No group') {
-						return null;
+				});
+
+				var isSearching = api.search().trim() !== '';
+				var lastVal = null;
+				var groupLeaderCell = null;
+
+				for (var i = 0; i < rows.length; i++) {
+					var currentVal = getCol0Text(i);
+					var $row = $(rows[i]);
+					var $firstCell = $row.find('td:first-child');
+
+					// Skip empty cells or non-repeating values (leave them untouched)
+					if (currentVal === '' || globalCounts[currentVal] <= 1) {
+						$firstCell.text(currentVal);
+						lastVal = null;
+						continue;
 					}
 
-					if (rows.count() === 1) {
-						return null;
+					var isCollapsed = isSearching ? false : !!collapsedGroups[currentVal];
+
+					if (currentVal !== lastVal) {
+						// FIRST ROW OF THIS GROUP (The "Rowspan" Leader)
+						lastVal = currentVal;
+						groupLeaderCell = $firstCell;
+
+						var icon = isCollapsed ? '&#9654;' : '&#9660;'; // ▶ or ▼
+						$firstCell
+							.html('<span class="group-toggle" style="cursor:pointer; font-weight:bold; user-select:none;">' + 
+								icon + ' ' + currentVal + ' <small>(' + globalCounts[currentVal] + ')</small></span>')
+							.attr('data-group', currentVal);
+					} else {
+						// SUBSEQUENT ROWS OF THE SAME GROUP
+						// Blank out the repeated text and remove top border to mimic rowspan
+						$firstCell.html('').css('border-top', 'none');
+						$row.addClass('merged-child-row');
+
+						if (isCollapsed) {
+							$row.hide();
+						}
 					}
-
-					// 2. For repeated values, render a collapsible 3-column header
-					var collapsed = !!collapsedGroups[group];
-
-					rows.nodes().each(function(r) {
-						r.style.display = collapsed ? 'none' : '';
-					});
-
-
-					var icon = collapsed ? '&#9654;' : '&#9660;'; // ▶ or ▼
-					return $('<tr/>')
-						.append('<td colspan="3" style="cursor:pointer; font-weight:bold;">' + icon + ' ' + group + ' (' + rows.count() + ')</td>')
-						.attr('data-name', group)
-						.toggleClass('collapsed', collapsed);
 				}
 			},
 			layout: {
