@@ -29,6 +29,24 @@
 	<script src="{{site.baseurl}}/js/lexemeforms.js"></script>
 	<script src="{{site.baseurl}}/js/ordia.js"></script>
 <script>
+var searchModes = ['fuzzy', 'strict', 'exact'];
+var currentModeIndex = 0;
+
+function getSearchMode() {
+    return searchModes[currentModeIndex];
+}
+
+function getButtonLabel() {
+    var mode = getSearchMode();
+    if (mode === 'fuzzy')  return 'Search: Fuzzy';
+    if (mode === 'strict') return 'Search: Strict';
+    return 'Search: Exact';
+}
+
+function escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 $.fn.dataTableExt.ofnSearch['natural-nohtml'] = function(sData) {
 
   // strip html tags (you will need to test this regex for your needs. Source from http://stackoverflow.com/a/25885923/1544886)
@@ -41,7 +59,7 @@ $.fn.dataTableExt.ofnSearch['natural-nohtml'] = function(sData) {
 var useFuzzySearch = true;
 
 function neutralizeAccent(data) {
-    if (!useFuzzySearch || !data || typeof data !== 'string') {
+    if (getSearchMode() !== 'fuzzy' || !data || typeof data !== 'string') {
         return data || '';
     }
     return data

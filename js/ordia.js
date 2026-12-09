@@ -513,6 +513,26 @@ function sparqlDataToSimpleData(response) {
     return {data: convertedData, columns: columns};
 }
 
+function applySearch(dtApi, rawVal) {
+    var mode = getSearchMode();
+
+    if (!rawVal) {
+        dtApi.search('', false, true, true).draw();
+        return;
+    }
+
+    if (mode === 'fuzzy') {
+        // Normalized accents + smart word-splitting + case-insensitive
+        dtApi.search(neutralizeAccent(rawVal), false, true, true).draw();
+    } else if (mode === 'strict') {
+        // Exact diacritics + plain substring + case-insensitive
+        dtApi.search(rawVal, false, false, true).draw();
+    } else if (mode === 'exact') {
+        // Exact diacritics + full-cell match (^...$) + case-insensitive
+        dtApi.search('^' + escapeRegex(rawVal) + '$', true, false, true).draw();
+    }
+}
+
 
 function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=null) {
     // Options: linkPrefixes={}, paging=true
@@ -644,20 +664,14 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 
 			if (dtApi.buttons().count() > 0) {
 				dtApi.button().add(null, {
-					text: 'Fuzzy Search: ON',
+					text: getButtonLabel(),
 					action: function (e, dt, node) {
-						useFuzzySearch = !useFuzzySearch;
-						node.text(useFuzzySearch ? 'Fuzzy Search: ON' : 'Fuzzy Search: OFF');
+						currentModeIndex = (currentModeIndex + 1) % searchModes.length;
+						node.text(getButtonLabel());
 
-						// Keep the exact text the user typed in the search bar
 						var currentInput = $filterInput.val() || '';
-
-						// Rebuild the search index with the new mode and re-execute the search
-						dt.rows().invalidate()
-						.search(neutralizeAccent(currentInput), false, useFuzzySearch, true)
-						.draw();
-
-						// Ensure the search bar retains the user's original string
+						dt.rows().invalidate();
+						applySearch(dt, currentInput);
 						$filterInput.val(currentInput);
 					}
 				});
@@ -667,7 +681,12 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 			$("input[type='search'], .dataTables_filter input", wrapper)
 				.off('.DT')
 				.on('keyup.DT cut.DT paste.DT input.DT search.DT', function () {
-					dtApi.search(neutralizeAccent(this.value)).draw();
+					var rawVal = this.value;
+					applySearch(dtApi, rawVal);
+					if (this.value !== rawVal) {
+						this.value = rawVal;
+					}
+					//dtApi.search(neutralizeAccent(this.value)).draw();
 				});
 		})
 		.DataTable({
