@@ -59,13 +59,13 @@ FILTER(?inetvol=?refvoll)
           STRLEN(?sourceLink) > 0,
           CONCAT('<a href="',?sourceLink,'" target="_blank" rel="noopener noreferrer">↗</a>'),''),
           ""
-        ), "Ref.") AS ?sourceUrl)
+        ), "Ref.") AS ?source)
 
   BIND(CONCAT("../reflistlang?l=",
               "&qLabel=", COALESCE(STR(?titlee), ""),
               "&highlight=", STR(?refnumber),
               "&displaylang=en&q=",
-              COALESCE(SUBSTR(STR(?source_), 32), "")) AS ?source)
+              COALESCE(SUBSTR(STR(?source_), 32), "")) AS ?sourceUrl)
 }
 `;
 
