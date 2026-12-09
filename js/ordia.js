@@ -725,7 +725,11 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 					return $('<div>').html(firstColValue).text().trim();
 				},
 				startRender: function(rows, group) {
-
+					
+					// 1. Explicitly abort if grouping flag is false
+					if (!grouping) {
+						return null;
+					}
 					// 1. Hide "No group" headers (triggered when dataSrc returns null/empty)
 					if (!group || group === 'No group') {
 						return null;
