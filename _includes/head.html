@@ -116,5 +116,28 @@ function neutralizeAccent(data) {
     word-break: normal !important;
     word-wrap: normal !important;
     white-space: pre !important;
-}</style>
+}
+.copy-btn {
+	opacity: 0;
+	border: none;
+	background: transparent;
+	cursor: pointer;
+	padding: 2px 4px;
+	color: inherit;
+	display: inline-flex;
+	align-items: center;
+	vertical-align: middle;
+	transition: opacity 0.15s ease;
+}
+/* Reveals the button when hovering anywhere over the table row */
+tr:hover .copy-btn,
+.copy-btn:focus,
+.copy-btn.copied {
+	opacity: 0.55;
+}
+.copy-btn:hover,
+.copy-btn.copied {
+	opacity: 1;
+}
+</style>
 </head>
