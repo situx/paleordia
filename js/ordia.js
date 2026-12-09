@@ -735,21 +735,12 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 						return null;
 					}
 
-					// 2. Count occurrences across ALL filtered pages, not just the current page
-					var totalCount = 0;
-					rows({ search: 'applied' }).data().each(function(rowData) {
-						if (getGroupKey(rowData) === group) {
-							totalCount++;
-						}
-					});
-
-					// 3. Keep truly unique (non-repeating) rows untouched
-					if (totalCount <= 1) {
+					if (rows.count() === 1) {
 						return null;
 					}
 
+					// 2. For repeated values, render a collapsible 3-column header
 					var collapsed = !!collapsedGroups[group];
-					var colCount = table.columns(':visible').count();
 
 					rows.nodes().each(function(r) {
 						r.style.display = collapsed ? 'none' : '';
