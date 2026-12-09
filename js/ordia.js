@@ -654,6 +654,21 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 				top1Start: 'pageLength',
 				top1: {
 					buttons: [
+						{
+							text: 'Fuzzy Search: ON',
+							action: function (e, dt, node) {
+								useFuzzySearch = !useFuzzySearch;
+								node.text(useFuzzySearch ? 'Fuzzy Search: ON' : 'Fuzzy Search: OFF');
+
+								var currentInput = $(element)
+									.closest('.dataTables_wrapper')
+									.find('.dataTables_filter input')
+									.val() || '';
+
+								// Rebuild DataTables' internal search cache, then re-search
+								dt.rows().invalidate().search(neutralizeAccent(currentInput)).draw();
+							}
+						},
 						{ extend: 'spacer', style: 'bar', text: '' },
 						'copyHtml5',
 						'excelHtml5',

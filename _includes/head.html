@@ -36,39 +36,40 @@ $.fn.dataTableExt.ofnSearch['natural-nohtml'] = function(sData) {
   return jQuery.fn.DataTable.ext.type.search.string(neutralizeAccent(sData));
 }
 
+var useFuzzySearch = true;
+
 function neutralizeAccent(data) {
-    return !data ?
-    '' :
-    typeof data === 'string' ?
-	data
-	.replace(/έ/g, 'ε')
-	.replace(/ώ/g, 'ω')
-	.replace(/ά/g, 'α')
-	.replace(/ί/g, 'ι')
-	.replace(/[ŋηήĝ]/g, 'g')
-	.replace(/\n/g, ' ')
-	.replace(/[çÇ]/g, 'c')
-	.replace(/[àÀäÄáÁÃãāâÂ]/g, 'a')
-	.replace(/[èÈëËéÉẼẽēêÊ]/g, 'e')
-	.replace(/[īìÌïÏíÍĨĨîÎ]/g, 'i')
-	.replace(/[όòÒöÖóÓÕõôÔ]/g, 'o')
-	.replace(/[ύùÙüÜúÚŨũūûÛ]/g, 'u')
-	.replace(/[ŞşṢṣšŠ]/g, 's')
-	.replace(/[ṭṬ]/g, 't')
-	.replace(/[₁]/g, '1')
-	.replace(/[₂]/g, '2')
-	.replace(/[₃]/g, '3')
-	.replace(/[₄]/g, '4')
-	.replace(/[₅]/g, '5')
-	.replace(/[₆]/g, '6')
-	.replace(/[₇]/g, '7')
-	.replace(/[₈]/g, '8')
-	.replace(/[₉]/g, '9')
-	.replace(/[₀]/g, '0')
-	.replace(/[ₓ]/g, 'x')	
-	.replace(/ß/g, 'ss') :
-    data;
-};
+    if (!useFuzzySearch || !data || typeof data !== 'string') {
+        return data || '';
+    }
+    return data
+        .replace(/έ/g, 'ε')
+        .replace(/ώ/g, 'ω')
+        .replace(/ά/g, 'α')
+        .replace(/ί/g, 'ι')
+        .replace(/[ŋηήĝ]/g, 'g')
+        .replace(/\n/g, ' ')
+        .replace(/[çÇ]/g, 'c')
+        .replace(/[àÀäÄáÁÃãāâÂ]/g, 'a')
+        .replace(/[èÈëËéÉẼẽēêÊ]/g, 'e')
+        .replace(/[īìÌïÏíÍĨĨîÎ]/g, 'i')
+        .replace(/[όòÒöÖóÓÕõôÔ]/g, 'o')
+        .replace(/[ύùÙüÜúÚŨũūûÛ]/g, 'u')
+        .replace(/[ŞşṢṣšŠ]/g, 's')
+        .replace(/[ṭṬ]/g, 't')
+        .replace(/[₁]/g, '1')
+        .replace(/[₂]/g, '2')
+        .replace(/[₃]/g, '3')
+        .replace(/[₄]/g, '4')
+        .replace(/[₅]/g, '5')
+        .replace(/[₆]/g, '6')
+        .replace(/[₇]/g, '7')
+        .replace(/[₈]/g, '8')
+        .replace(/[₉]/g, '9')
+        .replace(/[₀]/g, '0')
+        .replace(/[ₓ]/g, 'x')
+        .replace(/ß/g, 'ss');
+}
 </script>
 	<style>
   .ui-progressbar {
