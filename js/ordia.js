@@ -55,11 +55,7 @@ FILTER(?inetvol=?refvoll)
 	  CONCAT(' "',?thenum,'" '),
 	  ""
 	),
-  IF(
-          STRLEN(?sourceLink) > 0,
-          CONCAT('<a href="',?sourceLink,'" target="_blank" rel="noopener noreferrer">↗</a>'),''),
-          ""
-        ), "Ref.") AS ?source)
+  , "Ref.") AS ?source)
 
   BIND(CONCAT("../reflistlang?l=",
               "&qLabel=", COALESCE(STR(?titlee), ""),
@@ -68,6 +64,14 @@ FILTER(?inetvol=?refvoll)
               COALESCE(SUBSTR(STR(?source_), 32), "")) AS ?sourceUrl)
 }
 `;
+
+/*
+IF(
+          STRLEN(?sourceLink) > 0,
+          CONCAT('<a href="',?sourceLink,'" target="_blank" rel="noopener noreferrer">↗</a>'),''),
+          ""
+        )
+*/
 
 function toggleFuzzySearch(){
 	if(fuzzySearch){
