@@ -3,7 +3,7 @@ namespaces=[
 	"http://www.wikidata.org/prop/direct/"
 ]
 var fuzzySearch=false;
-
+var collapsedGroups = {};
 // ------------------------------------------------------------------
 // Default reference query (used when referencesQueryParam === true)
 // ------------------------------------------------------------------
