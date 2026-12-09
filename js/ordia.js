@@ -3,7 +3,7 @@ namespaces=[
 	"http://www.wikidata.org/prop/direct/"
 ]
 var fuzzySearch=false;
-var collapsedGroups = {};
+var expandedGroups = {};
 // ------------------------------------------------------------------
 // Default reference query (used when referencesQueryParam === true)
 // ------------------------------------------------------------------
@@ -767,14 +767,16 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 						continue;
 					}
 
-					var isCollapsed = isSearching ? false : !!collapsedGroups[currentVal];
+					// Collapsed by default unless explicitly expanded or actively searching
+                	var isExpanded = isSearching ? true : !!expandedGroups[currentVal];
+
 
 					if (currentVal !== lastVal) {
 						// FIRST ROW OF THIS GROUP (The "Rowspan" Leader)
 						lastVal = currentVal;
 						groupLeaderCell = $firstCell;
 
-						var icon = isCollapsed ? '&#9654;' : '&#9660;'; // ▶ or ▼
+						var icon = isExpanded ? '&#9660;' : '&#9654;';
 						$firstCell
 							.html('<span class="group-toggle" style="cursor:pointer; font-weight:bold; user-select:none;">' + 
 								icon + ' ' + currentVal + ' <small>(' + globalCounts[currentVal] + ')</small></span>')
@@ -785,7 +787,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 						$firstCell.html('').css('border-top', 'none');
 						$row.addClass('merged-child-row');
 
-						if (isCollapsed) {
+						if (!isExpanded) {
 							$row.hide();
 						}
 					}
@@ -816,7 +818,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 		$(element).find('tbody').on('click', 'td:first-child[data-group]', function() {
 			if (!grouping) return;
 			var groupName = $(this).attr('data-group');
-			collapsedGroups[groupName] = !collapsedGroups[groupName];
+			expandedGroups[groupName] = !expandedGroups[groupName];
 			table.draw(false); // Redraws current page without resetting pagination
 		});
 
