@@ -15,7 +15,7 @@ PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-SELECT ?description ?value ?valueLabel ?stmt ?source ?sourceLabel ?sourceLink WHERE {
+SELECT ?description ?value ?valueLabel ?stmt ?sourceUrl ?source ?sourceLink WHERE {
 
   # 1. Ordinary properties
   {
@@ -227,8 +227,8 @@ FILTER(?inetvol=?refvoll)
       )
       AS ?valueLabel
     )
-      BIND(?valueLabel AS ?sourceLabel)
-      BIND(?value AS ?source)
+      BIND("" AS ?source)
+      BIND(?value AS ?sourceUrl)
   }
 }
 ORDER BY ?ord ?description ?valueLabel

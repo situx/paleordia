@@ -737,7 +737,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 
 					// 2. Count occurrences across ALL filtered pages, not just the current page
 					var totalCount = 0;
-					table.rows({ search: 'applied' }).data().each(function(rowData) {
+					rows({ search: 'applied' }).data().each(function(rowData) {
 						if (getGroupKey(rowData) === group) {
 							totalCount++;
 						}
