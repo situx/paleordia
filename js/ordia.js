@@ -548,7 +548,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
     var linkPrefixes = (typeof options.linkPrefixes === 'undefined') ? {} : options.linkPrefixes;
 	var linkParams = (typeof options.linkParams === 'undefined') ? {} : options.linkParams;
     var paging = (typeof options.paging === 'undefined') ? true : options.paging;
-	var grouping = (typeof options.groupin === 'undefined') ? false : options.grouping;
+	var grouping = (typeof options.grouping === 'undefined') ? false : options.grouping;
     var sDom = (typeof options.sDom === 'undefined') ? 'lfrtip' : options.sDom;
 	var pBar = (typeof options.pBar === 'undefined') ? '' : options.pBar;
 	var highlight = (typeof options.highlight === 'undefined') ? '' : options.highlight;
@@ -725,7 +725,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 					return $('<div>').html(firstColValue).text().trim();
 				},
 				startRender: function(rows, group) {
-					
+
 					// 1. Explicitly abort if grouping flag is false
 					if (!grouping) {
 						return null;
