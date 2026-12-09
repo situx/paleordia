@@ -159,7 +159,7 @@ FILTER(?inetvol=?refvoll)
     BIND(COALESCE(CONCAT(" l. ", STR(?refline)), "") AS ?theline)
 
     BIND(
-      CONCAT(?thenum, ?thevol, ?thepage, ?thecol, ?theline)
+      CONCAT(?thevol, ?thepage, ?thecol, ?theline)
       AS ?refnumber
     )
 
@@ -216,6 +216,7 @@ FILTER(?inetvol=?refvoll)
           CONCAT(" [", ?refnumber, "]"),
           ""
         ),
+		COALESCE(CONCAT(' "',?thenum,'" '),""),
         ' <a href="',
         ?link,
         '" target="_blank" rel="noopener noreferrer">↗</a>'
