@@ -15,7 +15,7 @@ PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-SELECT ?description ?value ?valueLabel ?stmt WHERE {
+SELECT ?description ?value ?valueLabel ?stmt ?source ?sourceLabel ?sourceLink WHERE {
 
   # 1. Ordinary properties
   {
@@ -198,7 +198,7 @@ FILTER(?inetvol=?refvoll)
           )
         )
       )
-      AS ?link
+      AS ?sourceLink
     )
 
     # Final label with external link
@@ -222,11 +222,13 @@ FILTER(?inetvol=?refvoll)
 		  ""
 		),
         ' <a href="',
-        ?link,
+        ?sourceLink,
         '" target="_blank" rel="noopener noreferrer">↗</a>'
       )
       AS ?valueLabel
     )
+      BIND(?valueLabel AS ?sourceLabel)
+      BIND(?value AS ?source)
   }
 }
 ORDER BY ?ord ?description ?valueLabel
