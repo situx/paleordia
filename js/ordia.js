@@ -339,11 +339,17 @@ function convertDataTableData(data, columns, linkPrefixes={},linkParams={}) {
 				//console.log("Linkcount: "+linkcount)
 				if(linkcount==1){
 					if(key.toLowerCase().includes("source") && "description" in data[i] && data[i]["description"].includes("Described")){
-						temp= " <button class=\"btn btn-outline-dark btn-sm\" onclick=\"document.getElementById('theiframe').src='"+((linkPrefixes[key] || "")+ data[i][key + 'Url'])+"';document.getElementById('iframenewtab').href='"+((linkPrefixes[key] || "")+ data[i][key + 'Url'])+"';"
-						if("value_" in data[i]){
-							temp+="document.getElementById('iframeheader').innerHTML='"+data[i]["value_"]+"';"
+						if("sourcelink" in data[i]){
+							temp=" <button class=\"btn btn-outline-dark btn-sm\" onclick=\"document.getElementById('theiframe').src='"+data[i]["sourceLink"]+"';document.getElementById('iframenewtab').href='"+data[i]["sourceLink"]+"';"
+							temp+="document.getElementById('iframeheader').innerHTML='"+data[i][key]+"';"
+							temp+="document.getElementById('iframedialog').showModal()\">&#8599;</button>" 
+						}else{
+							temp= " <button class=\"btn btn-outline-dark btn-sm\" onclick=\"document.getElementById('theiframe').src='"+((linkPrefixes[key] || "")+ data[i][key + 'Url'])+"';document.getElementById('iframenewtab').href='"+((linkPrefixes[key] || "")+ data[i][key + 'Url'])+"';"
+							if("value_" in data[i]){
+								temp+="document.getElementById('iframeheader').innerHTML='"+data[i]["value_"]+"';"
+							}
+							temp+="document.getElementById('iframedialog').showModal()\">&#8599;</button>" 	
 						}
-						temp+="document.getElementById('iframedialog').showModal()\">&#8599;</button>" 	
 					}else if(key.toLowerCase().includes("source") && "description" in data[i] && !(data[i]["description"].includes("Described"))){
 						temp = '<a target="_blank\"'
 						if(typeof(h)!=="undefined" && data[i][key + 'Url'].includes(h)){
