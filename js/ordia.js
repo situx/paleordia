@@ -813,6 +813,13 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 			paging: paging,
 			pagingType: "input"
 		});
+		
+		table.find('tbody').on('click', 'td:first-child[data-group]', function() {
+			if (!isGrouped) return;
+			var groupName = $(this).attr('data-group');
+			collapsedGroups[groupName] = !collapsedGroups[groupName];
+			table.draw(false); // Redraws current page without resetting pagination
+		});
 
 		if(highlight!=""){
 			res=table.page.jumpToData(highlight,highlightcol)
