@@ -48,13 +48,19 @@ function escapeRegex(str) {
 }
 
 $.fn.dataTableExt.ofnSearch['natural-nohtml'] = function(sData) {
+    if (!sData) return '';
 
-  // strip html tags (you will need to test this regex for your needs. Source from http://stackoverflow.com/a/25885923/1544886)
-  sData = sData.replace(/(&nbsp;|<([^>]+)>)/ig, "");
+    // Strip HTML tags
+    sData = sData.toString().replace(/(&nbsp;|<([^>]+)>)/ig, "");
 
-  // return apply character normaliser to this column type
-  return jQuery.fn.DataTable.ext.type.search.string(neutralizeAccent(sData));
-}
+    // Only apply character normalizers when in 'fuzzy' mode
+    if (getSearchMode() === 'fuzzy') {
+        return jQuery.fn.DataTable.ext.type.search.string(neutralizeAccent(sData));
+    }
+
+    // In 'strict' and 'exact' modes, return the clean un-normalized string
+    return sData;
+};
 
 var useFuzzySearch = true;
 

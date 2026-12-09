@@ -671,7 +671,13 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 						node.text(getButtonLabel());
 
 						var currentInput = $filterInput.val() || '';
-						dt.rows().invalidate();
+
+						// Flush cached filter strings so ofnSearch['natural-nohtml'] re-runs
+						dt.settings()[0].aoData.forEach(function(row) {
+							row._aFilterData = null;
+						});
+						dt.rows().invalidate('data');
+
 						applySearch(dt, currentInput);
 						$filterInput.val(currentInput);
 					}
@@ -709,7 +715,13 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 			hideEmptyCols: true,
 			// Notice: Do NOT hide Column 0 so single-row items still display it
 			rowGroup: {
-				dataSrc: 0,
+				dataSrc: function(row) {
+					// Dynamically gets the 1st column's value whether 'row' is an Array OR an Object
+					var firstColValue = Array.isArray(row) ? row[0] : Object.values(row)[0];
+					
+					// Safely strips any HTML tags (e.g., <a> or <span>) and whitespace
+					return $('<div>').html(firstColValue).text().trim();
+				},
 				startRender: function(rows, group) {
 					// 1. If the value does NOT repeat, skip creating a group header
 					if (rows.count() === 1) {
