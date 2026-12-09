@@ -339,7 +339,7 @@ function convertDataTableData(data, columns, linkPrefixes={},linkParams={}) {
 				//console.log("Linkcount: "+linkcount)
 				if(linkcount==1){
 					if(key.toLowerCase().includes("source") && "description" in data[i] && data[i]["description"].includes("Described")){
-						if("sourcelink" in data[i]){
+						if("sourceLink" in data[i]){
 							temp=" <button class=\"btn btn-outline-dark btn-sm\" onclick=\"document.getElementById('theiframe').src='"+data[i]["sourceLink"]+"';document.getElementById('iframenewtab').href='"+data[i]["sourceLink"]+"';"
 							temp+="document.getElementById('iframeheader').innerHTML='"+data[i][key]+"';"
 							temp+="document.getElementById('iframedialog').showModal()\">&#8599;</button>" 
