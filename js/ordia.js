@@ -642,6 +642,22 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 			var dtApi = $(element).DataTable();
 			var wrapper = dtApi.table().container();
 
+			if (dtApi.buttons().count() > 0) {
+				dtApi.button().add(0, {
+					text: 'Fuzzy Search: ON',
+					action: function (e, dt, node) {
+						useFuzzySearch = !useFuzzySearch;
+						node.text(useFuzzySearch ? 'Fuzzy Search: ON' : 'Fuzzy Search: OFF');
+
+						var currentInput = $(".dataTables_filter input").val() || '';
+						dt.rows().invalidate()
+						.search(neutralizeAccent(currentInput), false, useFuzzySearch, true)
+						.draw();
+					}
+				});
+			}
+
+
 			$("input[type='search'], .dataTables_filter input", wrapper)
 				.off('.DT')
 				.on('keyup.DT cut.DT paste.DT input.DT search.DT', function () {
@@ -682,21 +698,6 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 				top1Start: 'pageLength',
 				top1: {
 					buttons: [
-						{
-							text: 'Fuzzy Search: ON',
-							action: function (e, dt, node) {
-								useFuzzySearch = !useFuzzySearch;
-								node.text(useFuzzySearch ? 'Fuzzy Search: ON' : 'Fuzzy Search: OFF');
-
-								var currentInput = $(element)
-									.closest('.dataTables_wrapper')
-									.find('.dataTables_filter input')
-									.val() || '';
-
-								// Rebuild DataTables' internal search cache, then re-search
-								dt.rows().invalidate().search(neutralizeAccent(currentInput)).draw();
-							}
-						},
 						{ extend: 'spacer', style: 'bar', text: '' },
 						'copyHtml5',
 						'excelHtml5',
