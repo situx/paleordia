@@ -648,6 +648,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 			data: convertedData.data,
 			columns: columns,
 			columnDefs: [{ type: 'natural-nohtml', targets: '_all' }],
+			dom: 'lBfrtip', 
 			destroy: true,
 			hideEmptyCols: true,
 			layout: {

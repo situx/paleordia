@@ -15,11 +15,11 @@ PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-SELECT ?relation ?value ?valueLabel ?stmt WHERE {
+SELECT ?description ?value ?valueLabel ?stmt WHERE {
 
   # 1. Ordinary properties
   {
-    VALUES (?claim ?ps ?relation ?ord) {
+    VALUES (?claim ?ps ?description ?ord) {
       (dct:language              dct:language              "Language"                   1)
       (p:P7481                   ps:P7481                  "Dialect"                    2)
       (wikibase:lexicalCategory  wikibase:lexicalCategory  "Lexical category"           3)
@@ -64,7 +64,7 @@ SELECT ?relation ?value ?valueLabel ?stmt WHERE {
       }
     }
 
-    BIND("Lemma" AS ?relation)
+    BIND("Lemma" AS ?description)
     BIND(?joinedLemma AS ?value)
     BIND(?joinedLemma AS ?valueLabel)
     BIND(wd:${ l } AS ?stmt)
@@ -82,7 +82,7 @@ SELECT ?relation ?value ?valueLabel ?stmt WHERE {
       GROUP BY ?val
     }
 
-    VALUES (?claim ?ps ?relation ?ord) {
+    VALUES (?claim ?ps ?description ?ord) {
 	  (p:P144   ps:P144   "Based on"             6)
       (p:P5920  ps:P5920  "Root"                 7)
       (p:P5401  ps:P5401  "Auxiliary verb"       10)
@@ -112,7 +112,7 @@ SELECT ?relation ?value ?valueLabel ?stmt WHERE {
       GROUP BY ?other
     }
 
-    BIND("Lexeme derived from this lexeme" AS ?relation)
+    BIND("Lexeme derived from this lexeme" AS ?description)
     BIND(?other AS ?value)
     BIND(?joined AS ?valueLabel)
     BIND(13 AS ?ord)
@@ -125,7 +125,7 @@ SELECT ?relation ?value ?valueLabel ?stmt WHERE {
     wd:${ l } p:P1343 ?stmt .
     ?stmt ps:P1343 ?source_ .
 
-    BIND("Described by source" AS ?relation)
+    BIND("Described by source" AS ?description)
     BIND(?source_ AS ?value)
     BIND(18 AS ?ord)
 
@@ -229,7 +229,7 @@ FILTER(?inetvol=?refvoll)
     )
   }
 }
-ORDER BY ?ord ?relation ?valueLabel
+ORDER BY ?ord ?description ?valueLabel
 `
 
 idSparql= `
