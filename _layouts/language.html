@@ -124,7 +124,7 @@ SELECT ?lexeme
     CONCAT(
       STR(?lexeme),
       ' <button type="button" class="copy-btn" data-copy="', STR(?val), '" ',
-      'onclick="event.stopPropagation(); const b=this, orig=b.innerHTML; navigator.clipboard.writeText(b.dataset.copy); b.classList.add(\'copied\'); b.innerHTML=\'<svg width=\\&quot;13\\&quot; height=\\&quot;13\\&quot; viewBox=\\&quot;0 0 24 24\\&quot; fill=\\&quot;currentColor\\&quot;><path d=\\&quot;M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z\\&quot;/></svg>\'; setTimeout(() => { b.innerHTML=orig; b.classList.remove(\'copied\'); }, 1200);" ',
+      'onclick="event.stopPropagation(); const b=this, orig=b.innerHTML; navigator.clipboard.writeText(b.dataset.copy); b.classList.add(\\'copied\\'); b.innerHTML=\\'<svg width=\\&quot;13\\&quot; height=\\&quot;13\\&quot; viewBox=\\&quot;0 0 24 24\\&quot; fill=\\&quot;currentColor\\&quot;><path d=\\&quot;M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z\\&quot;/></svg>\\'; setTimeout(() => { b.innerHTML=orig; b.classList.remove(\'copied\'); }, 1200);" ',
       'title="Copy">',
       '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>',
       '</button>'
