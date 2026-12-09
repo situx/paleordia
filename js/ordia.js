@@ -8,7 +8,7 @@ var fuzzySearch=false;
 // Default reference query (used when referencesQueryParam === true)
 // ------------------------------------------------------------------
 var DEFAULT_REFERENCES_QUERY = `
-SELECT ?stmt ?reference ?referenceLabel WHERE {
+SELECT ?stmt ?source ?sourceUrl ?sourceLink WHERE {
   VALUES ?stmt { {{STMTS}} }
 
 ?stmt prov:wasDerivedFrom ?deriv .
@@ -47,7 +47,7 @@ FILTER(?inetvol=?refvoll)
   BIND(COALESCE(
          CONCAT("https://archive.org/details/", ?inetarchive,
                 COALESCE(CONCAT("/page/n", STR(?realpage), "/mode/1up?view=theater"), "")),
-         "") AS ?sourcelink)
+         "") AS ?sourceLink)
 
   BIND(COALESCE(CONCAT(?titlee, " [", ?refnumber, "] ",
 	IF(
@@ -56,16 +56,16 @@ FILTER(?inetvol=?refvoll)
 	  ""
 	),
   IF(
-          STRLEN(?sourcelink) > 0,
-          CONCAT('<a href="',?sourcelink,'" target="_blank" rel="noopener noreferrer">↗</a>'),''),
+          STRLEN(?sourceLink) > 0,
+          CONCAT('<a href="',?sourceLink,'" target="_blank" rel="noopener noreferrer">↗</a>'),''),
           ""
-        ), "Ref.") AS ?referenceLabel)
+        ), "Ref.") AS ?sourceUrl)
 
   BIND(CONCAT("../reflistlang?l=",
               "&qLabel=", COALESCE(STR(?titlee), ""),
               "&highlight=", STR(?refnumber),
               "&displaylang=en&q=",
-              COALESCE(SUBSTR(STR(?source_), 32), "")) AS ?reference)
+              COALESCE(SUBSTR(STR(?source_), 32), "")) AS ?source)
 }
 `;
 
@@ -729,7 +729,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 		var valuesClause = stmtIris.map(function(iri){ return "<" + iri + ">"; }).join(" ");
 		var referencesQuery = referencesQueryTemplate.replace("{{STMTS}}", valuesClause);
 
-	postAjax(post_url, { query: referencesQuery, format: 'json' }).done(function(response2) {
+		postAjax(post_url, { query: referencesQuery, format: 'json' }).done(function(response2) {
 				var simple2 = sparqlDataToSimpleData(response2);
 				var refMap = {};
 
