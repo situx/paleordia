@@ -732,7 +732,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 					'cursor': ''
 				});
 
-				if (!grouped || rows.length === 0) {
+				if (!grouping || rows.length === 0) {
 					return;
 				}
 
