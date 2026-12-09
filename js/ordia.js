@@ -723,17 +723,32 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 					return $('<div>').html(firstColValue).text().trim();
 				},
 				startRender: function(rows, group) {
-					// 1. If the value does NOT repeat, skip creating a group header
-					if (rows.count() === 1) {
+
+					// 1. Hide "No group" headers (triggered when dataSrc returns null/empty)
+					if (!group || group === 'No group') {
 						return null;
 					}
 
-					// 2. For repeated values, render a collapsible 3-column header
+					// 2. Count occurrences across ALL filtered pages, not just the current page
+					var totalCount = 0;
+					table.rows({ search: 'applied' }).data().each(function(rowData) {
+						if (getGroupKey(rowData) === group) {
+							totalCount++;
+						}
+					});
+
+					// 3. Keep truly unique (non-repeating) rows untouched
+					if (totalCount <= 1) {
+						return null;
+					}
+
 					var collapsed = !!collapsedGroups[group];
+					var colCount = table.columns(':visible').count();
 
 					rows.nodes().each(function(r) {
 						r.style.display = collapsed ? 'none' : '';
 					});
+
 
 					var icon = collapsed ? '&#9654;' : '&#9660;'; // ▶ or ▼
 					return $('<tr/>')
