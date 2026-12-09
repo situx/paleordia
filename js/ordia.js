@@ -714,7 +714,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 				});*/
 		})
 		.DataTable({
-			data: convertedData.data,
+			data: convertedData.data,  
 			columns: columns,
 			columnDefs: [{ type: 'natural-nohtml', targets: '_all' }],
 			dom: 'lBfrtip', 
