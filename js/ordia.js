@@ -661,6 +661,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 
 			var dtApi = $(element).DataTable();
 			var wrapper = dtApi.table().container();
+			var $filterInput = $(".dataTables_filter input");
 
 			if (dtApi.buttons().count() > 0) {
 				dtApi.button().add(null, {
@@ -678,7 +679,17 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 			}
 
 
-			$("input[type='search'], .dataTables_filter input", wrapper)
+        	$filterInput
+            .off('.DT')
+            .on('keyup.DT cut.DT paste.DT input.DT search.DT', function () {
+                var rawVal = this.value;
+                applySearch(dtApi, rawVal);
+                if (this.value !== rawVal) {
+                    this.value = rawVal;
+                }
+            });
+
+			/*$("input[type='search'], .dataTables_filter input", wrapper)
 				.off('.DT')
 				.on('keyup.DT cut.DT paste.DT input.DT search.DT', function () {
 					var rawVal = this.value;
@@ -687,7 +698,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 						this.value = rawVal;
 					}
 					//dtApi.search(neutralizeAccent(this.value)).draw();
-				});
+				});*/
 		})
 		.DataTable({
 			data: convertedData.data,
