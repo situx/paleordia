@@ -655,6 +655,29 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 			dom: 'lBfrtip', 
 			destroy: true,
 			hideEmptyCols: true,
+			// Notice: Do NOT hide Column 0 so single-row items still display it
+			rowGroup: {
+				dataSrc: 0,
+				startRender: function(rows, group) {
+					// 1. If the value does NOT repeat, skip creating a group header
+					if (rows.count() === 1) {
+						return null;
+					}
+
+					// 2. For repeated values, render a collapsible 3-column header
+					var collapsed = !!collapsedGroups[group];
+
+					rows.nodes().each(function(r) {
+						r.style.display = collapsed ? 'none' : '';
+					});
+
+					var icon = collapsed ? '&#9654;' : '&#9660;'; // ▶ or ▼
+					return $('<tr/>')
+						.append('<td colspan="3" style="cursor:pointer; font-weight:bold;">' + icon + ' ' + group + ' (' + rows.count() + ')</td>')
+						.attr('data-name', group)
+						.toggleClass('collapsed', collapsed);
+				}
+			},
 			layout: {
 				top1Start: 'pageLength',
 				top1: {
