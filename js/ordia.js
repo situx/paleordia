@@ -54,7 +54,7 @@ FILTER(?inetvol=?refvoll)
 	  STRLEN(?thenum) > 0,
 	  CONCAT(' "',?thenum,'" '),
 	  ""
-	),
+))
   , "Ref.") AS ?source)
 
   BIND(CONCAT("../reflistlang?l=",
