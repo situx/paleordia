@@ -216,7 +216,11 @@ FILTER(?inetvol=?refvoll)
           CONCAT(" [", ?refnumber, "]"),
           ""
         ),
-		COALESCE(CONCAT(' "',?thenum,'" '),""),
+		IF(
+          STRLEN(?thenum) > 0,
+		  CONCAT(' "',?thenum,'" '),
+		  ""
+		),
         ' <a href="',
         ?link,
         '" target="_blank" rel="noopener noreferrer">↗</a>'
