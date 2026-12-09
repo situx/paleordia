@@ -25,8 +25,6 @@ SELECT ?relation ?value ?valueLabel ?stmt WHERE {
       (wikibase:lexicalCategory  wikibase:lexicalCategory  "Lexical category"           3)
       (p:P31                     ps:P31                    "Instance of"                4)
       (p:P5187                   ps:P5187                  "Word stem"                  5)
-      (p:P144                    ps:P144                   "Based on"                   6)
-      (p:P5920                   ps:P5920                  "Root"                       7)
       (p:P5185                   ps:P5185                  "Grammatical gender"         8)
       (p:P5186                   ps:P5186                  "Conjugation class"          9)
       (p:P1552                   ps:P1552                  "Characterized by"          11)
@@ -85,6 +83,8 @@ SELECT ?relation ?value ?valueLabel ?stmt WHERE {
     }
 
     VALUES (?claim ?ps ?relation ?ord) {
+	  (p:P144   ps:P144   "Based on"             6)
+      (p:P5920  ps:P5920  "Root"                 7)
       (p:P5401  ps:P5401  "Auxiliary verb"       10)
       (p:P5191  ps:P5191  "Derived from lexeme"  12)
       (p:P5402  ps:P5402  "Homographs"           14)
