@@ -643,16 +643,22 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 			var wrapper = dtApi.table().container();
 
 			if (dtApi.buttons().count() > 0) {
-				dtApi.button().add(0, {
+				dtApi.button().add(null, {
 					text: 'Fuzzy Search: ON',
 					action: function (e, dt, node) {
 						useFuzzySearch = !useFuzzySearch;
 						node.text(useFuzzySearch ? 'Fuzzy Search: ON' : 'Fuzzy Search: OFF');
 
-						var currentInput = $(".dataTables_filter input").val() || '';
+						// Keep the exact text the user typed in the search bar
+						var currentInput = $filterInput.val() || '';
+
+						// Rebuild the search index with the new mode and re-execute the search
 						dt.rows().invalidate()
 						.search(neutralizeAccent(currentInput), false, useFuzzySearch, true)
 						.draw();
+
+						// Ensure the search bar retains the user's original string
+						$filterInput.val(currentInput);
 					}
 				});
 			}
@@ -700,7 +706,6 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 					buttons: [
 						{ extend: 'spacer', style: 'bar', text: '' },
 						'copyHtml5',
-						'excelHtml5',
 						'csvHtml5',
 						{
 							extend: 'pdfHtml5',
