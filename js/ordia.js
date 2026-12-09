@@ -38,7 +38,7 @@ FILTER(?inetvol=?refvoll)
   BIND(COALESCE(CONCAT("p. ", ?refpage), "") AS ?thepage)
   BIND(COALESCE(CONCAT(" c. ", ?refcol), "") AS ?thecol)
   BIND(COALESCE(CONCAT(" l. ", ?refline), "") AS ?theline)
-  BIND(CONCAT(?thenum, ?thevol, ?thepage, ?thecol, ?theline) AS ?refnumber)
+  BIND(CONCAT(?thevol, ?thepage, ?thecol, ?theline) AS ?refnumber)
 
   BIND(IF(BOUND(?offset),
           COALESCE(xsd:integer(?refpage) +  xsd:integer(?offset), ?refpage),
@@ -50,6 +50,11 @@ FILTER(?inetvol=?refvoll)
          "") AS ?sourcelink)
 
   BIND(COALESCE(CONCAT(?titlee, " [", ?refnumber, "] ",
+	IF(
+	  STRLEN(?thenum) > 0,
+	  CONCAT(' "',?thenum,'" '),
+	  ""
+	),
   IF(
           STRLEN(?sourcelink) > 0,
           CONCAT('<a href="',?sourcelink,'" target="_blank" rel="noopener noreferrer">↗</a>'),''),
