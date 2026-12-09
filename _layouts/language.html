@@ -130,7 +130,7 @@ SELECT ?lexeme
     ) AS ?copyButton
   )
 
-  BIND(CONCAT(?copyButton,COALESCE(?variants,"")) AS ?lexemeLabel2)
+  BIND(CONCAT(COALESCE(?variants,""),?copyButton) AS ?lexemeLabel2)
   OPTIONAL {
     ?lexeme ontolex:sense ?senseitem.   
     OPTIONAL {
