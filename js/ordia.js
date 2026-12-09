@@ -815,7 +815,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 		});
 
 		$(element).find('tbody').on('click', 'td:first-child[data-group]', function() {
-			if (!isGrouped) return;
+			if (!grouping) return;
 			var groupName = $(this).attr('data-group');
 			collapsedGroups[groupName] = !collapsedGroups[groupName];
 			table.draw(false); // Redraws current page without resetting pagination
