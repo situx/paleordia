@@ -108,7 +108,7 @@ SELECT ?lexeme
  # Render collapsible <details> with an inline SVG exclamation icon
   BIND(IF(BOUND(?lexDictNames) && ?lexDictNames != "", 
           CONCAT(
-            " <details class='dict-details' style='display:inline;'>",
+            "<details class='dict-details' style='display:inline;'>",
             "<summary title='",?lexDictNames,"'>",
             "<svg xmlns='http://w3.org' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>",
             "<circle cx='12' cy='12' r='10'/>",
@@ -121,11 +121,11 @@ SELECT ?lexeme
           ), 
           "") AS ?variants)
   BIND(CONCAT(
-  '&nbsp;<button type="button" data-copy="ORDER-98234" onclick="event.stopPropagation(); const b=this, orig=b.innerHTML; navigator.clipboard.writeText(\\'',
+  '<button type="button" data-copy="ORDER-98234" onclick="event.stopPropagation(); const b=this, orig=b.innerHTML; navigator.clipboard.writeText(\\'',
   STR(?lexeme),
   '\\');" title="Copy" style="border: none; background: transparent; cursor: pointer; padding: 4px; color: inherit; display: inline-flex; align-items: center;">',
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>',
-  '</button>&nbsp;'
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="gray"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>',
+  '</button>'
   ) AS ?copyButton)
   BIND(CONCAT(?copyButton,COALESCE(?variants,"")) AS ?lexemeLabel2)
   OPTIONAL {
