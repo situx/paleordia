@@ -18,262 +18,126 @@ PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 PREFIX pr: <http://www.wikidata.org/prop/reference/>
-SELECT DISTINCT 
-  ?description ?descriptionUrl
-  (?valueLabel As ?value_) ?value_Url
-  ?source ?sourceLabel ?sourceUrl
-WHERE {
-  BIND(wd:${ l }-${ s } AS ?sense)
-  ?lexeme ontolex:sense ?sense ;
-          dct:language ?language . 
+SELECT ?description ?value ?valueLabel ?stmt WHERE {
+
+  # ------------------------------------------------------------------
+  # 1. Lemma (joined with " // ") + Language
+  # ------------------------------------------------------------------
   {
-    BIND(1 AS ?order)
-    BIND("Lexeme" AS ?description)
-	{SELECT ?value (GROUP_CONCAT(?valueLab; separator=" // ") AS ?valueLabel) WHERE { 
-    ?value ontolex:sense wd:${ l }-${ s } .
-    ?value wikibase:lemma ?valueLab .
-	}GROUP BY ?value}
+    ?lexeme ontolex:sense wd:${ l }-${ s } .
+
+    {
+      {
+        SELECT ?lexeme (GROUP_CONCAT(?lem; separator=" // ") AS ?joinedLemma)
+        WHERE {
+          ?lexeme ontolex:sense wd:${ l }-${ s } ;
+                  wikibase:lemma ?lem .
+        }
+        GROUP BY ?lexeme
+      }
+      BIND("Lemma" AS ?description)
+      BIND(?joinedLemma AS ?value)
+      BIND(?joinedLemma AS ?valueLabel)
+      BIND(BNODE() AS ?stmt)
+      BIND(1 AS ?ord)
+    }
+    UNION
+    {
+      ?lexeme dct:language ?lang .
+      BIND("Language" AS ?description)
+      BIND(?lang AS ?value)
+      OPTIONAL { ?lang rdfs:label ?lab . FILTER(LANG(?lab) = "en") }
+      BIND(COALESCE(?lab, STR(?lang)) AS ?valueLabel)
+      BIND(BNODE() AS ?stmt)
+      BIND(2 AS ?ord)
+    }
   }
+
+  # ------------------------------------------------------------------
+  # 2. Concepts
+  # ------------------------------------------------------------------
   UNION
   {
-    BIND(2 AS ?order)
-    BIND("Language" AS ?description)
-    ?sense ^ontolex:sense / dct:language ?value .
-    ?value rdfs:label ?valueLabel FILTER (LANG(?valueLabel) = "en")
-  }  
+    VALUES (?prop ?description ?ord) {
+      (wdt:P5137 "Concept (item for this sense)" 3)
+      (wdt:P9970 "Concept (predicate for)"       3)
+    }
+    wd:${ l }-${ s } ?prop ?val .
+    BIND(?val AS ?value)
+    OPTIONAL { ?val rdfs:label ?lab . FILTER(LANG(?lab) = "en") }
+    BIND(COALESCE(?lab, STR(?val)) AS ?valueLabel)
+    BIND(BNODE() AS ?stmt)
+  }
+
+  # ------------------------------------------------------------------
+  # 3. Glosses – all languages in one row
+  # ------------------------------------------------------------------
   UNION
   {
-    BIND(3 AS ?order)
-    BIND("Concept" AS ?description)
-    ?sense wdt:P5137 | wdt:P9970 ?value .
-    ?value rdfs:label ?valueLabel FILTER (LANG(?valueLabel) = "en")
-  }  
-  UNION
-  {
-    BIND(4 AS ?order)
+    {
+      SELECT (GROUP_CONCAT(CONCAT("@", LANG(?g), " ", STR(?g)); separator=" | ") AS ?allGlosses)
+      WHERE {
+        wd:${ l }-${ s } skos:definition ?g .
+      }
+    }
     BIND("Gloss" AS ?description)
-    ?sense skos:definition ?value . 
-    BIND(LANG(?value) AS ?language_code)
-    BIND(CONCAT(?value, "@", LANG(?value)) AS ?valueLabel)
-  }  
-  UNION
-  {
-    BIND(5 AS ?order)
-    BIND("Gloss quote" AS ?description)
-    ?sense p:P8394 ?value_statement .
-    ?value_statement ps:P8394 ?value . 
-    BIND(LANG(?value) AS ?language_code)
-    BIND(CONCAT(?value, "@", LANG(?value)) AS ?valueLabel)
-    OPTIONAL {
-      ?value_statement prov:wasDerivedFrom ?snode .
-	  ?snode pr:P248 ?source .
-      ?source rdfs:label ?sourceLab .
-      FILTER (LANG(?sourceLab) = 'en')
-	  OPTIONAL {?snode pr:P478 ?refvol. }
-	  OPTIONAL{?snode pr:P1810 ?valuenum .}
-	  OPTIONAL{?snode pr:P7421 ?refline .}
-	  OPTIONAL{?snode pr:P304 ?refpage .}
-	  BIND(COALESCE(CONCAT(?valuenum, " "), "") As ?thenum)
-	  BIND(COALESCE(CONCAT("v. ", ?refvol, " "), "") AS ?thevol)
-	  BIND(COALESCE(CONCAT("p. ",?refpage), "") As ?thepage)
-	  BIND(COALESCE(CONCAT(" l. ",?refline), "") As ?theline)
-	  BIND(CONCAT(?thenum, ?thevol, ?thepage, ?theline) AS ?refnumber)
-	  BIND(CONCAT(?sourceLab," [",?refnumber,"]") AS ?sourceLabel)
-      BIND(CONCAT("reference/", SUBSTR(STR(?source), 32))  AS ?sourceUrl)
-    }
-  }  
-  UNION
-  {
-    BIND(6 AS ?order)
-    BIND("Usage style" AS ?description)
-    ?sense wdt:P6191 ?value .
-    ?value rdfs:label ?valueLabel FILTER (LANG(?valueLabel) = "en")
-  }  
-  UNION
-  {
-    BIND(10 AS ?order)
-    BIND("Synonym" AS ?description)
-    {SELECT ?value (GROUP_CONCAT(?valueLab; separator=" // ") AS ?valueLabe) ?gloss ?language ?lex WHERE { 
-    { wd:${ l }-${ s } wdt:P5973 ?value . ?value skos:definition ?gloss . FILTER (lang(?gloss)="en")}
-    UNION 
-    {
-      wd:${ l }-${ s } wdt:P5137 / ^wdt:P5137 ?value . ?value skos:definition ?gloss .
-      FILTER (?value != wd:${ l }-${ s }) FILTER (lang(?gloss)="en")
-    }
-    ?value ^ontolex:sense ?lex . 
-	?lex wikibase:lemma ?valueLab .
-    ?lex dct:language ?language .	
-	}GROUP BY ?value ?gloss ?language ?lex}
-	OPTIONAL {
-	  ?value p:P8394 ?value_statement .
-      #?value_statement ps:P8394 ?value .
-      ?value_statement prov:wasDerivedFrom ?snode .
-	  ?snode pr:P248 ?source .
-      ?source rdfs:label ?sourceLab .
-      FILTER (LANG(?sourceLab) = 'en')
-	  OPTIONAL {?snode pr:P478 ?refvol. }
-	  OPTIONAL{?snode pr:P1810 ?valuenum .}
-	  OPTIONAL{?snode pr:P7421 ?refline .}
-	  OPTIONAL{?snode pr:P304 ?refpage .}
-	  BIND(COALESCE(CONCAT(?valuenum, " "), "") As ?thenum)
-	  BIND(COALESCE(CONCAT("v. ", ?refvol, " "), "") AS ?thevol)
-	  BIND(COALESCE(CONCAT("p. ",?refpage), "") As ?thepage)
-	  BIND(COALESCE(CONCAT(" l. ",?refline), "") As ?theline)
-	  BIND(CONCAT(?thenum, ?thevol, ?thepage, ?theline) AS ?refnumber)
-	  BIND(CONCAT(?sourceLab," [",?refnumber,"]") AS ?sourceLabel)
-      BIND(CONCAT("../reference/", SUBSTR(STR(?source), 32))  AS ?sourceUrl)
-    }
-	BIND(CONCAT(?gloss, " (",?valueLabe,")") AS ?valueLabel)
-	BIND(CONCAT("../l?l=",SUBSTR(STR(?lex), 32),"&qLabel=",?valueLabe)  AS ?value_Url)
+    BIND(?allGlosses AS ?value)
+    BIND(?allGlosses AS ?valueLabel)
+    BIND(BNODE() AS ?stmt)
+    BIND(4 AS ?ord)
   }
+
+  # ------------------------------------------------------------------
+  # 4. Statement properties
+  # ------------------------------------------------------------------
   UNION
   {
-    BIND(11 AS ?order)
-    BIND("Hypernym" AS ?description)
-	{SELECT ?value (GROUP_CONCAT(?valueLab; separator=" // ") AS ?valueLabe) ?gloss ?language ?lex WHERE { 
-    { wd:${ l }-${ s } wdt:P6593 ?value . ?value skos:definition ?gloss . FILTER (lang(?gloss)="en")}
-    UNION
-    {
-      wd:${ l }-${ s } wdt:P5137 / wdt:P279 / ^wdt:P5137 ?value . ?value skos:definition ?gloss . 
-      ?value ^ontolex:sense / dct:language ?language . FILTER (lang(?gloss)="en")
+    VALUES (?claim ?ps ?description ?ord) {
+      (p:P8394  ps:P8394  "Gloss quote"     5)
+      (p:P6191  ps:P6191  "Usage style"     6)
+      (p:P5973  ps:P5973  "Synonym"         7)
+      (p:P6593  ps:P6593  "Hypernym"        8)
+      (p:P5974  ps:P5974  "Antonym"        10)
+      (p:P8471  ps:P8471  "Pertainym"       11)
+      (p:P5976  ps:P5976  "False friend"    12)
+      (p:P5831  ps:P5831  "Usage example"   13)
     }
-    ?value ^ontolex:sense ?lex . 
-	?lex wikibase:lemma ?valueLab .
-    ?lex dct:language ?language .	
-	}GROUP BY ?value ?gloss ?language ?lex}
-	OPTIONAL {     
-      ?value p:P8394 ?value_statement .
-	  #?value_statement ps:P8394 ?value .
-      ?value_statement prov:wasDerivedFrom ?snode .
-	  ?snode pr:P248 ?source .
-      ?source rdfs:label ?sourceLab .
-      FILTER (LANG(?sourceLab) = 'en')
-	  OPTIONAL {?snode pr:P478 ?refvol. }
-	  OPTIONAL{?snode pr:P1810 ?valuenum .}
-	  OPTIONAL{?snode pr:P7421 ?refline .}
-	  OPTIONAL{?snode pr:P304 ?refpage .}
-	  BIND(COALESCE(CONCAT(?valuenum, " "), "") As ?thenum)
-	  BIND(COALESCE(CONCAT("v. ", ?refvol, " "), "") AS ?thevol)
-	  BIND(COALESCE(CONCAT("p. ",?refpage), "") As ?thepage)
-	  BIND(COALESCE(CONCAT(" l. ",?refline), "") As ?theline)
-	  BIND(CONCAT(?thenum, ?thevol, ?thepage, ?theline) AS ?refnumber)
-	  BIND(CONCAT(?sourceLab," [",?refnumber,"]") AS ?sourceLabel)
-      BIND(CONCAT("../reference/", SUBSTR(STR(?source), 32))  AS ?sourceUrl)
-    }
-	BIND(CONCAT(?gloss, " (",?valueLabe,")") AS ?valueLabel)
-	BIND(CONCAT("../l?l=",SUBSTR(STR(?lex), 32),"&qLabel=",?valueLabe)  AS ?value_Url)
-  }  
-  UNION
-  {
-    BIND(12 AS ?order)
-    BIND("Hyponym" AS ?description)
-	{SELECT ?value (GROUP_CONCAT(?valueLab; separator=" // ") AS ?valueLabe) ?gloss ?language ?lex WHERE { 
-    { wd:${ l }-${ s } ^wdt:P6593 ?value . ?value skos:definition ?gloss . FILTER (lang(?gloss)="en") }
-    UNION
-    {
-      wd:${ l }-${ s } wdt:P5137 / ^wdt:P279 / ^wdt:P5137 ?value .
-      ?value ^ontolex:sense / dct:language ?language . ?value skos:definition ?gloss . FILTER (lang(?gloss)="en")
-    }
-    ?value ^ontolex:sense ?lex . 
-	?lex wikibase:lemma ?valueLab .
-    ?lex dct:language ?language .	
-	}GROUP BY ?value ?gloss ?language ?lex}
-	OPTIONAL {     
-      ?value p:P8394 ?value_statement .
-	  #?value_statement ps:P8394 ?value .
-      ?value_statement prov:wasDerivedFrom ?snode .
-	  ?snode pr:P248 ?source .
-      ?source rdfs:label ?sourceLab .
-      FILTER (LANG(?sourceLab) = 'en')
-	  OPTIONAL {?snode pr:P478 ?refvol. }
-	  OPTIONAL{?snode pr:P1810 ?valuenum .}
-	  OPTIONAL{?snode pr:P7421 ?refline .}
-	  OPTIONAL{?snode pr:P304 ?refpage .}
-	  BIND(COALESCE(CONCAT(?valuenum, " "), "") As ?thenum)
-	  BIND(COALESCE(CONCAT("v. ", ?refvol, " "), "") AS ?thevol)
-	  BIND(COALESCE(CONCAT("p. ",?refpage), "") As ?thepage)
-	  BIND(COALESCE(CONCAT(" l. ",?refline), "") As ?theline)
-	  BIND(CONCAT(?thenum, ?thevol, ?thepage, ?theline) AS ?refnumber)
-	  BIND(CONCAT(?sourceLab," [",?refnumber,"]") AS ?sourceLabel)
-      BIND(CONCAT("../reference/", SUBSTR(STR(?source), 32))  AS ?sourceUrl)
-    }
-	BIND(CONCAT(?gloss, " (",?valueLabe,")") AS ?valueLabel)
-	BIND(CONCAT("../l?l=",SUBSTR(STR(?lex), 32),"&qLabel=",?valueLabe)  AS ?value_Url)
-  }  
-  UNION
-  {
-    BIND(13 AS ?order)
-    BIND("Antonym" AS ?description)
-    {SELECT ?value (GROUP_CONCAT(?valueLab; separator=" // ") AS ?valueLabe) ?gloss ?language ?lex WHERE { 
-	{ wd:${ l }-${ s } wdt:P5974 ?value . ?value skos:definition ?gloss . FILTER (lang(?gloss)="en") }
-    UNION
-    {
-      wd:${ l }-${ s } wdt:P5137 / wdt:P461 / ^wdt:P5137 ?value .
-      ?value ^ontolex:sense / dct:language ?language . ?value skos:definition ?gloss . FILTER (lang(?gloss)="en")
-    }
-    ?value ^ontolex:sense ?lex . 
-	?lex wikibase:lemma ?valueLab .
-    ?lex dct:language ?language .	
-	}GROUP BY ?value ?gloss ?language ?lex}
-	OPTIONAL {     
-      ?value p:P8394 ?value_statement .
-	  #?value_statement ps:P8394 ?value .
-      ?value_statement prov:wasDerivedFrom ?snode .
-	  ?snode pr:P248 ?source .
-      ?source rdfs:label ?sourceLab .
-      FILTER (LANG(?sourceLab) = 'en')
-	  OPTIONAL {?snode pr:P478 ?refvol. }
-	  OPTIONAL{?snode pr:P1810 ?valuenum .}
-	  OPTIONAL{?snode pr:P7421 ?refline .}
-	  OPTIONAL{?snode pr:P304 ?refpage .}
-	  BIND(COALESCE(CONCAT(?valuenum, " "), "") As ?thenum)
-	  BIND(COALESCE(CONCAT("v. ", ?refvol, " "), "") AS ?thevol)
-	  BIND(COALESCE(CONCAT("p. ",?refpage), "") As ?thepage)
-	  BIND(COALESCE(CONCAT(" l. ",?refline), "") As ?theline)
-	  BIND(CONCAT(?thenum, ?thevol, ?thepage, ?theline) AS ?refnumber)
-	  BIND(CONCAT(?sourceLab," [",?refnumber,"]") AS ?sourceLabel)
-      BIND(CONCAT("../reference/", SUBSTR(STR(?source), 32))  AS ?sourceUrl)
-    }
-	BIND(CONCAT(?gloss, " (",?valueLabe,")") AS ?valueLabel)
-	BIND(CONCAT("../l?l=",SUBSTR(STR(?lex), 32),"&qLabel=",?valueLabe)  AS ?value_Url)
-  }  
-  UNION
-  {
-    BIND(14 AS ?order)
-    BIND("Pertainym" AS ?description)
-    { ?sense wdt:P8471 ?value . }
-    ?value ^ontolex:sense / wikibase:lemma ?valueLabel 
-  }  
-  UNION
-  {
-    BIND(15 AS ?order)
-    BIND("False friend" AS ?description)
-    BIND("../property/P5976" AS ?descriptionUrl)
-    ?sense p:P5976 ?value_statement .
-    ?value_statement ps:P5976 ?value .
-    ?value ^ontolex:sense / wikibase:lemma ?valueLabel 
+
+    wd:${ l }-${ s } ?claim ?stmt .
+    ?stmt a wikibase:BestRank .
+    ?stmt ?ps ?val .
+
+    BIND(?val AS ?value)
+
     OPTIONAL {
-      ?value_statement prov:wasDerivedFrom / pr:P248 ?source_ .
-      ?source_ rdfs:label ?source .
-      FILTER (LANG(?source) = 'en')
-      BIND(CONCAT("../reference/", SUBSTR(STR(?source_), 32))  AS ?sourceUrl)
+      ?otherLexeme ontolex:sense ?val ;
+                   wikibase:lemma ?otherLemma .
     }
-  }  
+    OPTIONAL { ?val rdfs:label ?lab . FILTER(LANG(?lab) = "en") }
+
+    BIND(COALESCE(?otherLemma, ?lab, STR(?val)) AS ?valueLabel)
+  }
+
+  # ------------------------------------------------------------------
+  # 5. Hyponym (reverse hypernym) – order 9
+  # ------------------------------------------------------------------
   UNION
   {
-    BIND(20 AS ?order)
-    BIND("Usage example" AS ?description)
-    ?sense ^ontolex:sense / p:P5831 ?value_statement .
-    ?value_statement ps:P5831 ?value .
-    ?value_statement pq:P6072 ?sense .
-    ?language wdt:P424 ?language_code .
-    BIND(CONCAT("./text-to-lexemes?text-language=",
-      ENCODE_FOR_URI(?language_code),
-        "&text=",
-   	ENCODE_FOR_URI(?value)) AS ?value_Url)
-  }  
+    ?stmt ps:P6593 wd:${ l }-${ s } ;
+          a wikibase:BestRank .
+    ?otherSense p:P6593 ?stmt .
+
+    ?otherLexeme ontolex:sense ?otherSense ;
+                 wikibase:lemma ?otherLemma .
+
+    BIND("Hyponym" AS ?description)
+    BIND(?otherSense AS ?value)
+    BIND(?otherLemma AS ?valueLabel)
+    BIND(9 AS ?ord)
+  }
 }
-ORDER BY ?order
+ORDER BY ?ord ?description ?valueLabel
+
 `
 
 translationsSparql = `
