@@ -16,177 +16,104 @@ PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
-SELECT
-  ?description ?descriptionUrl
-  (?valueLabel AS ?value_) ?value_Url
-  ?source ?sourceUrl
-WHERE {
-  VALUES ?form { wd:${ l }-${ f } }
+SELECT ?description ?value ?valueLabel ?stmt WHERE {
+
+  # ------------------------------------------------------------------
+  # 1. Representation
+  # ------------------------------------------------------------------
   {
-    BIND(1 AS ?order)
-    ?form ontolex:representation ?value .
-    BIND(?value AS ?valueLabel)
-    BIND("representation" AS ?description)
-    BIND(CONCAT("representation/", ENCODE_FOR_URI(?value)) AS ?value_Url)
+    wd:L1041719-F1 ontolex:representation ?repr .
+    BIND("Representation" AS ?description)
+    BIND(?repr AS ?value)
+    BIND(STR(?repr) AS ?valueLabel)
+    BIND(BNODE() AS ?stmt)
+    BIND(1 AS ?ord)
   }
+
+  # ------------------------------------------------------------------
+  # 2. Lemma (joined with " // ") + Language of the parent lexeme
+  # ------------------------------------------------------------------
   UNION
   {
-    BIND(2 AS ?order)
-    ?value ontolex:lexicalForm ?form .
-    ?value wikibase:lemma ?valueLabel .
-    BIND(SUBSTR(STR(?value), 32)  AS ?value_Url)
-    BIND("lexeme" AS ?description)
-  }
-  UNION
-  {
-    # Language	
-    BIND(3 AS ?order)
-    ?form ^ontolex:lexicalForm / dct:language ?value .
-    ?value rdfs:label ?valueLabel .
-    FILTER (LANG(?valueLabel) = "en")
-    BIND(CONCAT("language/", SUBSTR(STR(?value), 32))  AS ?value_Url)
-    BIND("language" AS ?description)
-  }
-  UNION 
-  {
-    BIND(4 AS ?order)
-    BIND("Instance of" AS ?description)
-    ?form p:P31 ?value_statement .
-    ?value_statement ps:P31 ?value .
-    ?value rdfs:label ?valueLabel .
-    FILTER (LANG(?valueLabel) = 'en')
-    BIND(CONCAT("property_value?p=P31&q=", SUBSTR(STR(?value), 32))  AS ?value_Url)
-    OPTIONAL {
-      ?value_statement prov:wasDerivedFrom / pr:P248 ?source_ .
-      ?source_ rdfs:label ?source .
-      FILTER (LANG(?source) = 'en')
-      BIND(CONCAT("reference/", SUBSTR(STR(?source_), 32))  AS ?sourceUrl)
+    ?lexeme ontolex:lexicalForm wd:L1041719-F1 .
+
+    {
+      {
+        SELECT ?lexeme (GROUP_CONCAT(?lem; separator=" // ") AS ?joinedLemma)
+        WHERE {
+          ?lexeme ontolex:lexicalForm wd:L1041719-F1 ;
+                  wikibase:lemma ?lem .
+        }
+        GROUP BY ?lexeme
+      }
+      BIND("Lemma" AS ?description)
+      BIND(?joinedLemma AS ?value)
+      BIND(?joinedLemma AS ?valueLabel)
+      BIND(BNODE() AS ?stmt)
+      BIND(2 AS ?ord)
     }
-  }
-  UNION 
-  {
-    # Characterized by
-    BIND(5 AS ?order)
-    BIND("characterized by" AS ?description)
-    ?form wdt:P1552 ?value .
-    ?value rdfs:label ?valueLabel .
-    FILTER (LANG(?valueLabel) = "en")
-    BIND(CONCAT("property_value?p=P1552&q=", SUBSTR(STR(?value), 32))  AS ?value_Url)
-  }
-  UNION
-  {
-    # Hyphenation
-    BIND(10 AS ?order)
-    ?form wdt:P5279 ?value .
-    BIND(?value AS ?valueLabel)
-    BIND("hyphenation" AS ?description)
-  }
-  UNION  
-  {   
-    BIND(11 AS ?order)
-    ?form wdt:P2859 ?value .
-    BIND(?value AS ?valueLabel)
-    BIND("X-SAMPA" AS ?description)
-  }
-  UNION
-  {
-    # Alternative form
-    BIND(12 AS ?order)
-    ?form wdt:P8530 ?value .
-    ?value ontolex:representation ?valueLabel .
-    BIND(SUBSTR(STR(?value), 32)  AS ?value_Url)
-    BIND("alternative form" AS ?description)
-  }
-  UNION
-  {
-    # Homofon form
-    BIND(13 AS ?order)
-
-    BIND("homophone form" AS ?description)
-    BIND("../property?p=P10822" AS ?descriptionUrl)
-
-    ?form wdt:P10822 ?value .
-    ?value ontolex:representation ?valueLabel .
-  }
-  UNION 
-  {
-    BIND(20 AS ?order)
-
-    BIND("Described in" AS ?description)
-    BIND("../property?=p=P1343" AS ?descriptionUrl)
-
-    ?form p:P1343 ?value_statement .
-    ?value_statement ps:P1343 ?value .
-    ?value rdfs:label ?valueLabel .
-    FILTER (LANG(?valueLabel) = 'en')
-    BIND(CONCAT("reference/", SUBSTR(STR(?value), 32))  AS ?value_Url)
-    OPTIONAL {
-      ?value_statement prov:wasDerivedFrom / pr:P854 ?sourceUrl .
-      BIND("↗" AS ?source)
-    }
-  }
-  UNION 
-  {
-    BIND(21 AS ?order)
-
-    BIND("Not described in" AS ?description)
-    BIND("../property/P9660" AS ?descriptionUrl)
-
-    ?form p:P9660 ?value_statement .
-    ?value_statement ps:P9660 ?value .
-    ?value rdfs:label ?valueLabel .
-    FILTER (LANG(?valueLabel) = 'en')
-    BIND(CONCAT("reference/", SUBSTR(STR(?value), 32))  AS ?value_Url)
-    OPTIONAL {
-      ?value_statement prov:wasDerivedFrom / pr:P854 ?sourceUrl .
-      BIND("↗" AS ?source)
+    UNION
+    {
+      ?lexeme dct:language ?lang .
+      BIND("Language" AS ?description)
+      BIND(?lang AS ?value)
+      OPTIONAL { ?lang rdfs:label ?lab . FILTER(LANG(?lab) = "en") }
+      BIND(COALESCE(?lab, STR(?lang)) AS ?valueLabel)
+      BIND(BNODE() AS ?stmt)
+      BIND(3 AS ?ord)
     }
   }
 
-  UNION 
+  # ------------------------------------------------------------------
+  # 3. Statement properties in the requested order
+  # ------------------------------------------------------------------
+  UNION
   {
-    BIND(25 AS ?order)
-    BIND("Attested in" AS ?description)
-    ?form p:P5323 ?value_statement .
-    ?value_statement ps:P5323 ?value_ .
-
-    OPTIONAL {
-      ?value_ rdfs:label ?value_label .
-      FILTER (LANG(?value_label) = "en")
+    VALUES (?claim ?ps ?description ?ord) {
+      (p:P31    ps:P31    "Instance of"           4)
+      (p:P1552  ps:P1552  "Characterized by"      5)
+      (p:P5279  ps:P5279  "Hyphenation"           6)
+      (p:P2859  ps:P2859  "X-SAMPA"               7)
+      (p:P8530  ps:P8530  "Alternative form"      8)
+      (p:P10822 ps:P10822 "Homophone form"        9)
+      (p:P1343  ps:P1343  "Described by source"  10)
+      (p:P9660  ps:P9660  "Not found in"         11)
+      (p:P5323  ps:P5323  "Attested in"          12)
+      (p:P5831  ps:P5831  "Usage example"        13)
     }
-    # If English label are missing
-    BIND(COALESCE(?value_label, SUBSTR(STR(?value_), 32)) AS ?value) 
 
+    wd:L1041719-F1 ?claim ?stmt .
+    ?stmt a wikibase:BestRank .
+    ?stmt ?ps ?val .
 
-    BIND(CONCAT("reference/", SUBSTR(STR(?value_), 32))  AS ?value_Url)
+    BIND(?val AS ?value)
+
+    OPTIONAL { ?val ontolex:representation ?repr2 }
     OPTIONAL {
-      ?value_statement prov:wasDerivedFrom / pr:P854 ?sourceUrl .
-      OPTIONAL { ?value_statement pq:P577 ?date }
-      BIND(COALESCE(
-	  CONCAT(STR(YEAR(?date)), "-", STR(MONTH(?date)), "-", STR(DAY(?date)), "&nbsp;↗"),
-        "↗") AS ?source)
+      ?otherLexeme ontolex:lexicalForm ?val ;
+                   wikibase:lemma ?otherLemma .
     }
-  }
-  UNION  
-  {   
-    BIND(26 AS ?order)
-    ?lexeme ontolex:lexicalForm ?form .
-    ?lexeme p:P5831 ?value_statement .
-    ?value_statement ps:P5831 ?value .
-    ?value_statement pq:P5830 ?form .
-    ?lexeme dct:language / wdt:P424 ?language_code .
-    BIND(CONCAT("./text-to-lexemes?text-language=",
-		ENCODE_FOR_URI(?language_code),
-		"&text=",
-		ENCODE_FOR_URI(?value)) AS ?value_Url)
-    BIND("example use" AS ?description)
+    OPTIONAL { ?val rdfs:label ?lab . FILTER(LANG(?lab) = "en") }
+
+    BIND(COALESCE(?repr2, ?otherLemma, ?lab, STR(?val)) AS ?valueLabel)
   }
 }
-ORDER BY ?order
+ORDER BY ?ord ?description ?valueLabel
 `
 
  homographsSparql = `
 # Homographs for a lexeme form
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX dct: <http://purl.org/dc/terms/>
+PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 SELECT
   ?lexeme (SUBSTR(STR(?lexeme), 32) AS ?lexemeLabel)
   ?lemma ?lexical_category ?lexical_categoryLabel
@@ -213,6 +140,17 @@ GROUP BY ?lexeme ?lemma ?lexical_category ?lexical_categoryLabel
 `
 
  wikisourceSparql = `
+ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX dct: <http://purl.org/dc/terms/>
+PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
  SELECT ?title ?titleUrl ?snippet WHERE {
   SERVICE wikibase:mwapi {
       bd:serviceParam wikibase:api "Search" .
@@ -230,6 +168,17 @@ LIMIT 50
 `
 
  wiktionarySparql = `
+ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX dct: <http://purl.org/dc/terms/>
+PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
  SELECT ?title ?titleUrl ?snippet WHERE {
   SERVICE wikibase:mwapi {
       bd:serviceParam wikibase:api "Search" .
@@ -247,6 +196,17 @@ LIMIT 200
 `
 
  wikiquoteSparql = `
+ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX dct: <http://purl.org/dc/terms/>
+PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
  SELECT ?title ?titleUrl ?snippet WHERE {
   SERVICE wikibase:mwapi {
       bd:serviceParam wikibase:api "Search" .
@@ -272,7 +232,7 @@ LIMIT 50
 		 linkPrefixes: {
 			value: '../representation'
 		 }
-	 });
+	 },true);
      sparqlToDataTable(
 	 homographsSparql, "#homographs",options={
 		 linkPrefixes: {
