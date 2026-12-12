@@ -22,7 +22,7 @@ SELECT ?description ?value ?valueLabel ?stmt WHERE {
   # 1. Representation
   # ------------------------------------------------------------------
   {
-    wd:L1041719-F1 ontolex:representation ?repr .
+    wd:${ l }-${ f } ontolex:representation ?repr .
     BIND("Representation" AS ?description)
     BIND(?repr AS ?value)
     BIND(STR(?repr) AS ?valueLabel)
@@ -35,13 +35,13 @@ SELECT ?description ?value ?valueLabel ?stmt WHERE {
   # ------------------------------------------------------------------
   UNION
   {
-    ?lexeme ontolex:lexicalForm wd:L1041719-F1 .
+    ?lexeme ontolex:lexicalForm wd:${ l }-${ f } .
 
     {
       {
         SELECT ?lexeme (GROUP_CONCAT(?lem; separator=" // ") AS ?joinedLemma)
         WHERE {
-          ?lexeme ontolex:lexicalForm wd:L1041719-F1 ;
+          ?lexeme ontolex:lexicalForm wd:${ l }-${ f } ;
                   wikibase:lemma ?lem .
         }
         GROUP BY ?lexeme
@@ -82,7 +82,7 @@ SELECT ?description ?value ?valueLabel ?stmt WHERE {
       (p:P5831  ps:P5831  "Usage example"        13)
     }
 
-    wd:L1041719-F1 ?claim ?stmt .
+    wd:${ l }-${ f } ?claim ?stmt .
     ?stmt a wikibase:BestRank .
     ?stmt ?ps ?val .
 
