@@ -863,58 +863,79 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 		var valuesClause = stmtIris.map(function(iri){ return "<" + iri + ">"; }).join(" ");
 		var referencesQuery = referencesQueryTemplate.replace("{{STMTS}}", valuesClause);
 
-		postAjax(post_url, { query: referencesQuery, format: 'json' }).done(function(response2) {
-				var simple2 = sparqlDataToSimpleData(response2);
-				var refMap = {};
+postAjax(post_url, { query: referencesQuery, format: 'json' }).done(function(response2) {
+    var simple2 = sparqlDataToSimpleData(response2);
+    var refMap = {};   // stmt → { source: [], sourceUrl: [], sourceLink: [] }
 
-				simple2.data.forEach(function(row) {
-					if (row.stmt) {
-						var refRow = Object.assign({}, row);
-						delete refRow.stmt;
-						refMap[row.stmt] = refRow;
-					}
-				});
+    simple2.data.forEach(function(row) {
+        if (!row.stmt) return;
 
-				// Merge head.vars from both responses (excluding 'stmt', preserving order, no duplicates)
-				var vars1 = (response.head && response.head.vars) || [];
-				var vars2 = (response2.head && response2.head.vars) || [];
-				var mergedVars = [];
-				vars1.concat(vars2).forEach(function(v) {
-					if (v !== "stmt" && mergedVars.indexOf(v) === -1) {
-						mergedVars.push(v);
-					}
-				});
+        if (!refMap[row.stmt]) {
+            refMap[row.stmt] = {
+                source: [],
+                sourceUrl: [],
+                sourceLink: []
+            };
+        }
 
-				// Join rows
-				var combined = statements.map(function(row) {
-					var merged = Object.assign({}, row, refMap[row.stmt] || {});
-					delete merged.stmt;
-					return merged;
-				});
+        if (row.source) {
+            refMap[row.stmt].source.push(row.source);
+        }
+        if (row.sourceUrl) {
+            refMap[row.stmt].sourceUrl.push(row.sourceUrl);
+        }
+        if (row.sourceLink) {
+            refMap[row.stmt].sourceLink.push(row.sourceLink);
+        }
+    });
 
-				// Build synthetic SPARQL JSON response with merged variables
-				var fakeResponse = {
-					head: { vars: mergedVars },
-					results: {
-						bindings: combined.map(function(row) {
-							var b = {};
-							mergedVars.forEach(function(k) {
-								b[k] = {
-									type: "literal",
-									value: row[k] == null ? "" : String(row[k])
-								};
-							});
-							return b;
-						})
-					}
-				};
+    // Merge head.vars from both responses (excluding 'stmt', preserving order, no duplicates)
+    var vars1 = (response.head && response.head.vars) || [];
+    var vars2 = (response2.head && response2.head.vars) || [];
+    var mergedVars = [];
+    vars1.concat(vars2).forEach(function(v) {
+        if (v !== "stmt" && mergedVars.indexOf(v) === -1) {
+            mergedVars.push(v);
+        }
+    });
 
-				processAndRender(fakeResponse);
-			})
-			.fail(function(xhr) {
-				console.warn("References query failed – falling back to statements only", xhr);
-				processAndRender(response);		// graceful degradation
-			});
+    // Join rows – concatenate multiple references with <br>
+    var combined = statements.map(function(row) {
+        var refs = refMap[row.stmt] || { source: [], sourceUrl: [], sourceLink: [] };
+
+        var merged = Object.assign({}, row, {
+            source:     refs.source.join("<br>"),
+            sourceUrl:  refs.sourceUrl.join("<br>"),
+            sourceLink: refs.sourceLink.join("<br>")
+        });
+
+        delete merged.stmt;
+        return merged;
+    });
+
+    // Build synthetic SPARQL JSON response with merged variables
+    var fakeResponse = {
+        head: { vars: mergedVars },
+        results: {
+            bindings: combined.map(function(row) {
+                var b = {};
+                mergedVars.forEach(function(k) {
+                    b[k] = {
+                        type: "literal",
+                        value: row[k] == null ? "" : String(row[k])
+                    };
+                });
+                return b;
+            })
+        }
+    };
+
+    processAndRender(fakeResponse);
+})
+.fail(function(xhr) {
+    console.warn("References query failed – falling back to statements only", xhr);
+    processAndRender(response);		// graceful degradation
+});
 
 	}).fail(function(xhr,textStatus,errorThrown){
 		console.log(errorThrown)
