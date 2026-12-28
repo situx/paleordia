@@ -343,7 +343,8 @@ SELECT
     ?translation
     ?translationLabel
     ?language
-    ?languageLabel
+    (GROUP_CONCAT(DISTINCT ?languageDisplay;
+        SEPARATOR=" // ") AS ?languageLabel)
     ?translationlexeme
     (GROUP_CONCAT(DISTINCT ?targetDisplay;
         SEPARATOR=" // ") AS ?translationlexemeLabel)
@@ -362,6 +363,7 @@ WHERE {
 
             OPTIONAL {
                 wd:${ l } wdt:P5186 ?sourceStem .
+
                 ?sourceStem rdfs:label ?sourceStemLabel .
                 FILTER(LANG(?sourceStemLabel) = "en")
 
@@ -388,27 +390,28 @@ WHERE {
     }
 
     # --------------------------------------------------
-    # 2. Discover translations and verbal stem variants
-    #    and aggregate the associated source senses
+    # 2. Aggregate translations per target lexeme
     # --------------------------------------------------
 
     {
         SELECT
             ?translationlexeme
-            ?translation
-            ?relation
             (GROUP_CONCAT(DISTINCT ?senseval;
                 SEPARATOR=" // ") AS ?sense)
             (GROUP_CONCAT(DISTINCT ?senselabel;
                 SEPARATOR=" // ") AS ?senseLabel)
+            (GROUP_CONCAT(DISTINCT ?relationType;
+                SEPARATOR=" // ") AS ?relation)
+            (GROUP_CONCAT(DISTINCT ?targetSensePair;
+                SEPARATOR="␞") AS ?targetSensePairs)
         WHERE {
 
             {
                 SELECT DISTINCT
                     ?sensse
                     ?translationlexeme
-                    ?translation
-                    ?relation
+                    ?targetSense
+                    ?relationType
                 WHERE {
 
                     # ----------------------------------
@@ -446,8 +449,8 @@ WHERE {
                             }
                             UNION
                             {
-                                # Source lexeme as a candidate
-                                # for stem variant discovery
+                                # Source lexeme as seed for
+                                # discovering other stems
 
                                 wd:${ l }
                                     ontolex:sense ?sensse .
@@ -459,7 +462,7 @@ WHERE {
                     }
 
                     # ----------------------------------
-                    # 2b. Discover related verbal stems
+                    # 2b. Discover other verbal stems
                     # ----------------------------------
 
                     OPTIONAL {
@@ -497,8 +500,8 @@ WHERE {
                     }
 
                     # ----------------------------------
-                    # 2c. Include original translations
-                    #     and discovered stem variants
+                    # 2c. Include translations and
+                    #     discovered stem variants
                     # ----------------------------------
 
                     VALUES ?useVariant { 0 1 }
@@ -507,8 +510,6 @@ WHERE {
                         ?useVariant = 0 ||
                         BOUND(?variantLexeme)
                     )
-
-                    # Do not return the source lexeme itself
 
                     FILTER(
                         ?useVariant = 1 ||
@@ -523,9 +524,7 @@ WHERE {
                         ) AS ?translationlexeme
                     )
 
-                    FILTER(
-                        ?translationlexeme != wd:${ l }
-                    )
+                    FILTER(?translationlexeme != wd:${ l })
 
                     BIND(
                         IF(
@@ -536,24 +535,21 @@ WHERE {
                                 "Stem variant of source",
                                 "Stem variant of translation"
                             )
-                        ) AS ?relation
+                        ) AS ?relationType
                     )
 
                     ?translationlexeme
-                        ontolex:sense ?translation .
-
-                    # Retain the original translated sense
-                    # for explicit translations
+                        ontolex:sense ?targetSense .
 
                     FILTER(
                         ?useVariant = 1 ||
-                        ?translation = ?seedSense
+                        ?targetSense = ?seedSense
                     )
                 }
             }
 
             # ------------------------------------------
-            # 2d. Enrich source senses
+            # 2d. Retrieve source senses
             # ------------------------------------------
 
             ?sensse skos:definition ?gloss .
@@ -584,15 +580,58 @@ WHERE {
                     )
                 ) AS ?senselabel
             )
+
+            # ------------------------------------------
+            # 2e. Retrieve translated senses and glosses
+            # ------------------------------------------
+
+            ?targetSense skos:definition ?targetGloss .
+            FILTER(LANG(?targetGloss) = "en")
+
+            # Keep sense IDs and glosses paired during
+            # aggregation to preserve their correspondence
+
+            BIND(
+                CONCAT(
+                    STR(?targetSense),
+                    "␟",
+                    STR(?targetGloss)
+                ) AS ?targetSensePair
+            )
         }
-        GROUP BY
-            ?translationlexeme
-            ?translation
-            ?relation
+        GROUP BY ?translationlexeme
     }
 
     # --------------------------------------------------
-    # 3. Retrieve lexical category
+    # 3. Separate aggregated sense IDs and glosses
+    # --------------------------------------------------
+
+    BIND(
+        REPLACE(
+            REPLACE(
+                ?targetSensePairs,
+                "␟[^␞]*",
+                ""
+            ),
+            "␞",
+            " // "
+        ) AS ?translation
+    )
+
+    BIND(
+        REPLACE(
+            REPLACE(
+                ?targetSensePairs,
+                "(^|␞)[^␞␟]+␟",
+                "$1"
+            ),
+            "␞",
+            " // "
+        ) AS ?translationLabel
+    )
+
+    # --------------------------------------------------
+    # 4. Retrieve source lexical category
     # --------------------------------------------------
 
     wd:${ l }
@@ -602,20 +641,15 @@ WHERE {
     FILTER(LANG(?lexcatLabel) = "en")
 
     # --------------------------------------------------
-    # 4. Retrieve translated senses and target lemmas
+    # 5. Retrieve target lemma and language
     # --------------------------------------------------
-
-    ?translation
-        skos:definition ?translationLabel .
-
-    FILTER(LANG(?translationLabel) = "en")
 
     ?translationlexeme
         wikibase:lemma ?lexeme2a ;
         dct:language ?language .
 
     # --------------------------------------------------
-    # 5. Append target verbal stem markers
+    # 6. Append verbal stem markers
     # --------------------------------------------------
 
     OPTIONAL {
@@ -645,7 +679,7 @@ WHERE {
     )
 
     # --------------------------------------------------
-    # 6. Language and dialect labels
+    # 7. Retrieve language and dialect labels
     # --------------------------------------------------
 
     ?language rdfs:label ?languageeLabel .
@@ -665,7 +699,7 @@ WHERE {
                 CONCAT(" <", STR(?dialectLabel), ">"),
                 ""
             )
-        ) AS ?languageLabel
+        ) AS ?languageDisplay
     )
 }
 GROUP BY
@@ -678,10 +712,8 @@ GROUP BY
     ?translation
     ?translationLabel
     ?language
-    ?languageLabel
     ?translationlexeme
 ORDER BY
-    ?lexemeLabel
     ?languageLabel
     ?translationlexemeLabel
 `
