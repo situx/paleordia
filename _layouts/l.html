@@ -326,43 +326,364 @@ PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
 PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX dct: <http://purl.org/dc/terms/>
-SELECT DISTINCT (GROUP_CONCAT(DISTINCT ?lexemea; separator=" // ") as ?lexemeLabel) 
-    ?lexcat ?lexcatLabel
-	(GROUP_CONCAT(DISTINCT ?senseval; separator=" // ") as ?sense)
-	(GROUP_CONCAT(DISTINCT ?senselabel; separator=" // ") as ?senseLabel)    
-    ?translation ?translationLabel ?language ?languageLabel ?translationlexeme 
-    (GROUP_CONCAT(DISTINCT ?lexeme2a; separator=" // ") as ?translationlexemeLabel) 
-	WHERE {	
-	  wd:${ l } rdf:type ontolex:LexicalEntry ;           
-		 dct:language ?lexlang ;		   
-		 wikibase:lemma ?lexemea ;
-		 wikibase:lexicalCategory ?lexcat .
-	  ?lexcat rdfs:label ?lexcatLabel . FILTER(LANG(?lexcatLabel)= "en")
-      wd:${ l } ontolex:sense ?sensse .
-      {
-        wd:${ l } wdt:P11577 ?translationlexeme . ?translationlexeme ontolex:sense ?translation .
-      }UNION
-      {
-        ?sensse wdt:P5972 ?translation . 
-        ?translationlexeme ontolex:sense ?translation .
-      }
-	  ?translation skos:definition ?translationLabel .  FILTER(LANG(?translationLabel)= "en") 
-      ?sensse skos:definition ?gloss .  FILTER(LANG(?gloss)= "en") 
-      OPTIONAL {?sensse wdt:P5137|wdt:P9970 ?senseval . ?senseval rdfs:label ?senselab .  FILTER(LANG(?senselab)= "en")}
-      BIND(CONCAT(?gloss, COALESCE(CONCAT(" [", ?senselab, " (", STRAFTER(STR(?senseval), "http://www.wikidata.org/entity/"), ")", "]"),"")) AS ?senselabel)   
-      ?translationlexeme wikibase:lemma ?lexeme2a .
-      ?translationlexeme dct:language ?language .	  
-      OPTIONAL{?translationlexeme wdt:P7481 ?dialect . ?dialect rdfs:label ?dialectLabel . FILTER(LANG(?dialectLabel)= "en") }
-      ?language rdfs:label ?languageeLabel .
-      FILTER(LANG(?languageeLabel)= "en")
-      BIND(CONCAT(?languageeLabel,COALESCE(CONCAT(" <",?dialectLabel,">"),"")) AS ?languageLabel)
-      }
-    GROUP BY ?lexeme ?lexcat ?lexcatLabel ?translation ?translationLabel ?language ?languageLabel ?translationlexeme
-	ORDER BY ?lexemeLabel
+
+SELECT
+    ?lexemeLabel
+    ?lexcat
+    ?lexcatLabel
+    ?sense
+    ?senseLabel
+    ?relation
+    ?translation
+    ?translationLabel
+    ?language
+    ?languageLabel
+    ?translationlexeme
+    (GROUP_CONCAT(DISTINCT ?targetDisplay;
+        SEPARATOR=" // ") AS ?translationlexemeLabel)
+WHERE {
+
+    # --------------------------------------------------
+    # 1. Aggregate source lemmas independently
+    # --------------------------------------------------
+
+    {
+        SELECT
+            (GROUP_CONCAT(DISTINCT ?sourceDisplay;
+                SEPARATOR=" // ") AS ?lexemeLabel)
+        WHERE {
+            wd:${ l } wikibase:lemma ?sourceLemma .
+
+            OPTIONAL {
+                wd:${ l } wdt:P5186 ?sourceStem .
+                ?sourceStem rdfs:label ?sourceStemLabel .
+                FILTER(LANG(?sourceStemLabel) = "en")
+
+                BIND(
+                    REPLACE(
+                        STR(?sourceStemLabel),
+                        "[-–— ]*stem *$",
+                        "",
+                        "i"
+                    ) AS ?sourceStemShort
+                )
+            }
+
+            BIND(
+                CONCAT(
+                    STR(?sourceLemma),
+                    COALESCE(
+                        CONCAT(" (", ?sourceStemShort, ")"),
+                        ""
+                    )
+                ) AS ?sourceDisplay
+            )
+        }
+    }
+
+    # --------------------------------------------------
+    # 2. Discover translations and verbal stem variants
+    #    and aggregate the associated source senses
+    # --------------------------------------------------
+
+    {
+        SELECT
+            ?translationlexeme
+            ?translation
+            ?relation
+            (GROUP_CONCAT(DISTINCT ?senseval;
+                SEPARATOR=" // ") AS ?sense)
+            (GROUP_CONCAT(DISTINCT ?senselabel;
+                SEPARATOR=" // ") AS ?senseLabel)
+        WHERE {
+
+            {
+                SELECT DISTINCT
+                    ?sensse
+                    ?translationlexeme
+                    ?translation
+                    ?relation
+                WHERE {
+
+                    # ----------------------------------
+                    # 2a. Discover candidate lexemes
+                    # ----------------------------------
+
+                    {
+                        SELECT DISTINCT
+                            ?sensse
+                            ?seedLexeme
+                            ?seedSense
+                        WHERE {
+                            {
+                                # Lexeme-level translation
+
+                                wd:${ l }
+                                    ontolex:sense ?sensse ;
+                                    wdt:P11577 ?seedLexeme .
+
+                                ?seedLexeme
+                                    ontolex:sense ?seedSense .
+                            }
+                            UNION
+                            {
+                                # Sense-level translation
+
+                                wd:${ l }
+                                    ontolex:sense ?sensse .
+
+                                ?sensse
+                                    wdt:P5972 ?seedSense .
+
+                                ?seedLexeme
+                                    ontolex:sense ?seedSense .
+                            }
+                            UNION
+                            {
+                                # Source lexeme as a candidate
+                                # for stem variant discovery
+
+                                wd:${ l }
+                                    ontolex:sense ?sensse .
+
+                                BIND(wd:${ l } AS ?seedLexeme)
+                                BIND(?sensse AS ?seedSense)
+                            }
+                        }
+                    }
+
+                    # ----------------------------------
+                    # 2b. Discover related verbal stems
+                    # ----------------------------------
+
+                    OPTIONAL {
+                        ?seedLexeme
+                            dct:language wd:Q35518 ;
+                            wikibase:lexicalCategory wd:Q24905 ;
+                            wdt:P5186 ?seedStem ;
+                            wdt:P5920 ?root ;
+                            p:P1343 ?seedEntry .
+
+                        ?variantLexeme
+                            dct:language wd:Q35518 ;
+                            wikibase:lexicalCategory wd:Q24905 ;
+                            wdt:P5186 ?variantStem ;
+                            wdt:P5920 ?root ;
+                            p:P1343 ?variantEntry .
+
+                        VALUES ?dictionary {
+                            wd:Q115610663
+                            wd:Q419590
+                        }
+
+                        ?seedEntry
+                            ps:P1343 ?dictionary ;
+                            pq:P304 ?page ;
+                            pq:P1810 ?heading .
+
+                        ?variantEntry
+                            ps:P1343 ?dictionary ;
+                            pq:P304 ?page ;
+                            pq:P1810 ?heading .
+
+                        FILTER(?variantLexeme != ?seedLexeme)
+                        FILTER(?variantStem != ?seedStem)
+                    }
+
+                    # ----------------------------------
+                    # 2c. Include original translations
+                    #     and discovered stem variants
+                    # ----------------------------------
+
+                    VALUES ?useVariant { 0 1 }
+
+                    FILTER(
+                        ?useVariant = 0 ||
+                        BOUND(?variantLexeme)
+                    )
+
+                    # Do not return the source lexeme itself
+
+                    FILTER(
+                        ?useVariant = 1 ||
+                        ?seedLexeme != wd:${ l }
+                    )
+
+                    BIND(
+                        IF(
+                            ?useVariant = 1,
+                            ?variantLexeme,
+                            ?seedLexeme
+                        ) AS ?translationlexeme
+                    )
+
+                    FILTER(
+                        ?translationlexeme != wd:${ l }
+                    )
+
+                    BIND(
+                        IF(
+                            ?useVariant = 0,
+                            "Translation",
+                            IF(
+                                ?seedLexeme = wd:${ l },
+                                "Stem variant of source",
+                                "Stem variant of translation"
+                            )
+                        ) AS ?relation
+                    )
+
+                    ?translationlexeme
+                        ontolex:sense ?translation .
+
+                    # Retain the original translated sense
+                    # for explicit translations
+
+                    FILTER(
+                        ?useVariant = 1 ||
+                        ?translation = ?seedSense
+                    )
+                }
+            }
+
+            # ------------------------------------------
+            # 2d. Enrich source senses
+            # ------------------------------------------
+
+            ?sensse skos:definition ?gloss .
+            FILTER(LANG(?gloss) = "en")
+
+            OPTIONAL {
+                ?sensse wdt:P5137|wdt:P9970 ?senseval .
+
+                ?senseval rdfs:label ?senselab .
+                FILTER(LANG(?senselab) = "en")
+            }
+
+            BIND(
+                CONCAT(
+                    STR(?gloss),
+                    COALESCE(
+                        CONCAT(
+                            " [",
+                            STR(?senselab),
+                            " (",
+                            STRAFTER(
+                                STR(?senseval),
+                                "http://www.wikidata.org/entity/"
+                            ),
+                            ")]"
+                        ),
+                        ""
+                    )
+                ) AS ?senselabel
+            )
+        }
+        GROUP BY
+            ?translationlexeme
+            ?translation
+            ?relation
+    }
+
+    # --------------------------------------------------
+    # 3. Retrieve lexical category
+    # --------------------------------------------------
+
+    wd:${ l }
+        wikibase:lexicalCategory ?lexcat .
+
+    ?lexcat rdfs:label ?lexcatLabel .
+    FILTER(LANG(?lexcatLabel) = "en")
+
+    # --------------------------------------------------
+    # 4. Retrieve translated senses and target lemmas
+    # --------------------------------------------------
+
+    ?translation
+        skos:definition ?translationLabel .
+
+    FILTER(LANG(?translationLabel) = "en")
+
+    ?translationlexeme
+        wikibase:lemma ?lexeme2a ;
+        dct:language ?language .
+
+    # --------------------------------------------------
+    # 5. Append target verbal stem markers
+    # --------------------------------------------------
+
+    OPTIONAL {
+        ?translationlexeme wdt:P5186 ?targetStem .
+
+        ?targetStem rdfs:label ?targetStemLabel .
+        FILTER(LANG(?targetStemLabel) = "en")
+
+        BIND(
+            REPLACE(
+                STR(?targetStemLabel),
+                "[-–— ]*stem *$",
+                "",
+                "i"
+            ) AS ?targetStemShort
+        )
+    }
+
+    BIND(
+        CONCAT(
+            STR(?lexeme2a),
+            COALESCE(
+                CONCAT(" (", ?targetStemShort, ")"),
+                ""
+            )
+        ) AS ?targetDisplay
+    )
+
+    # --------------------------------------------------
+    # 6. Language and dialect labels
+    # --------------------------------------------------
+
+    ?language rdfs:label ?languageeLabel .
+    FILTER(LANG(?languageeLabel) = "en")
+
+    OPTIONAL {
+        ?translationlexeme wdt:P7481 ?dialect .
+
+        ?dialect rdfs:label ?dialectLabel .
+        FILTER(LANG(?dialectLabel) = "en")
+    }
+
+    BIND(
+        CONCAT(
+            STR(?languageeLabel),
+            COALESCE(
+                CONCAT(" <", STR(?dialectLabel), ">"),
+                ""
+            )
+        ) AS ?languageLabel
+    )
+}
+GROUP BY
+    ?lexemeLabel
+    ?lexcat
+    ?lexcatLabel
+    ?sense
+    ?senseLabel
+    ?relation
+    ?translation
+    ?translationLabel
+    ?language
+    ?languageLabel
+    ?translationlexeme
+ORDER BY
+    ?lexemeLabel
+    ?languageLabel
+    ?translationlexemeLabel
 `
 
 compoundsSparql = `
@@ -533,7 +854,7 @@ GROUP BY ?lexeme ?lexical_category ?lexical_categoryLabel ?compounds ?compoundsL
      </div>
     <hr/>
     <div id="translation-q">
-	 <h2>Translations and equivalents of Lexeme ${ qLabel } (${ l })</h2>
+	 <h2>Translations, equivalents and other versions of Lexeme ${ qLabel } (${ l })</h2>
      <table class="table table-hover" id="translations"></table>
      </div>
        <div id="compounds-q">
