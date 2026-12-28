@@ -725,79 +725,394 @@ PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-PREFIX dct: <http://purl.org/dc/terms/>
 PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
 SELECT
-  ?lexeme (GROUP_CONCAT(?lexemelabel; separator=" // ") AS ?lexemeLabel) 
-  ?lexical_category ?lexical_categoryLabel ?compounds ?compoundsLabel
-  (GROUP_CONCAT(DISTINCT ?sensse; SEPARATOR = " // ") AS ?senses) 
-(GROUP_CONCAT(DISTINCT ?senseLabell; SEPARATOR = " // ") AS ?sensesLabel)
+  ?lexeme
+
+  (GROUP_CONCAT(
+    DISTINCT STR(?lexemelabel);
+    SEPARATOR=" // "
+  ) AS ?lexemeLabel)
+
+  ?lexical_category
+  ?lexical_categoryLabel
+  ?compounds
+  ?compoundsLabel
+
+  (GROUP_CONCAT(
+    DISTINCT STR(?sensee);
+    SEPARATOR=" // "
+  ) AS ?senses)
+
+  (GROUP_CONCAT(
+    DISTINCT ?senseLabell;
+    SEPARATOR=" // "
+  ) AS ?sensesLabel)
+
 WHERE {
+
+  # ==========================================
+  # 1. Aggregate compound components
+  # ==========================================
+
   {
     SELECT
       ?lexeme
-      (GROUP_CONCAT(?compound; separator=" // ") AS ?compounds)
-      (GROUP_CONCAT(DISTINCT ?compoundLabel; separator=" // ") AS ?compoundsLabel)
+
+      (GROUP_CONCAT(
+        STR(?compound);
+        SEPARATOR=" // "
+      ) AS ?compounds)
+
+      (GROUP_CONCAT(
+        ?compoundLabel;
+        SEPARATOR=" // "
+      ) AS ?compoundsLabel)
+
     WHERE {
-	  SELECT ?lexeme ?compound ?compoundLabel ?sensedef WHERE {
-      ?lexeme wdt:P5238 wd:${ l } .
-      OPTIONAL {
-        ?lexeme p:P5238 ?compoundstat .
-        ?compoundstat ps:P5238 ?compound .
-        ?compound wikibase:lemma ?compoundlabel .
-        #FILTER (?compound != wd:L703986)
-		?compoundstat pq:P1545 ?seriesordinal .
-        OPTIONAL {
-          ?compoundstat pq:P5980 ?sense .
-          ?sense skos:definition ?sensedeff .
-		  FILTER(LANG(?sensedeff) = "en")		  
-        }   
-        BIND(COALESCE(CONCAT(" [",?sensedeff,"]"), "") AS ?sensedef)
-        BIND(CONCAT(?compoundlabel,?sensedef) AS ?compoundLabel)
+
+      {
+        SELECT
+          ?lexeme
+          ?compound
+          ?compoundStatement
+          ?seriesOrdinal
+          ?componentLemmas
+          ?componentGlosses
+          ?compoundLabel
+
+        WHERE {
+
+          # --------------------------------------
+          # 1a. Aggregate lemmas and glosses
+          #     independently for each component
+          # --------------------------------------
+
+          {
+            SELECT
+              ?lexeme
+              ?compound
+              ?compoundStatement
+              ?seriesOrdinal
+
+              (GROUP_CONCAT(
+                DISTINCT STR(?componentLemma);
+                SEPARATOR=" / "
+              ) AS ?componentLemmas)
+
+              (GROUP_CONCAT(
+                DISTINCT STR(?componentGloss);
+                SEPARATOR="; "
+              ) AS ?componentGlosses)
+
+            WHERE {
+
+              # ----------------------------------
+              # 1b. Retrieve compound and derived
+              #     lexemes in one operation
+              # ----------------------------------
+
+              {
+                SELECT
+                  ?lexeme
+                  (MAX(?compoundFlag) AS ?hasCompound)
+                WHERE {
+
+                  VALUES (?relationship ?compoundFlag) {
+                    (wdt:P5238 1)
+                    (wdt:P5191 0)
+                  }
+
+                  ?lexeme ?relationship wd:${ l } .
+                }
+                GROUP BY ?lexeme
+              }
+
+              # ----------------------------------
+              # 1c. Retrieve compound statements
+              #     only for compound lexemes
+              # ----------------------------------
+
+              BIND(
+                IF(
+                  ?hasCompound = 1,
+                  ?lexeme,
+                  <urn:no-compound-lexeme>
+                )
+                AS ?compoundLookup
+              )
+
+              OPTIONAL {
+                ?compoundLookup p:P5238 ?compoundStatement .
+              }
+
+              BIND(
+                COALESCE(
+                  ?compoundStatement,
+                  <urn:no-compound-statement>
+                )
+                AS ?safeCompoundStatement
+              )
+
+              OPTIONAL {
+                ?safeCompoundStatement
+                  ps:P5238 ?component .
+              }
+
+              # ----------------------------------
+              # 1d. For derived-only lexemes,
+              #     use the lexeme itself
+              # ----------------------------------
+
+              BIND(
+                IF(
+                  ?hasCompound = 1,
+                  ?component,
+                  ?lexeme
+                )
+                AS ?compound
+              )
+
+              BIND(
+                COALESCE(
+                  ?compound,
+                  <urn:no-compound>
+                )
+                AS ?safeCompound
+              )
+
+              # ----------------------------------
+              # 1e. Retrieve component lemmas
+              # ----------------------------------
+
+              OPTIONAL {
+                ?safeCompound
+                  wikibase:lemma ?componentLemma .
+              }
+
+              # ----------------------------------
+              # 1f. Retrieve component position
+              # ----------------------------------
+
+              OPTIONAL {
+                ?safeCompoundStatement
+                  pq:P1545 ?seriesOrdinal .
+              }
+
+              # ----------------------------------
+              # 1g. Retrieve qualified component
+              #     sense for compound lexemes
+              # ----------------------------------
+
+              OPTIONAL {
+                ?safeCompoundStatement
+                  pq:P5980 ?qualifiedSense .
+              }
+
+              # ----------------------------------
+              # 1h. Retrieve senses for derived
+              #     lexemes without compounds
+              # ----------------------------------
+
+              BIND(
+                IF(
+                  ?hasCompound = 0,
+                  ?lexeme,
+                  <urn:no-derived-lexeme>
+                )
+                AS ?derivedLookup
+              )
+
+              OPTIONAL {
+                ?derivedLookup
+                  ontolex:sense ?derivedSense .
+              }
+
+              # ----------------------------------
+              # 1i. Protect unbound component senses
+              # ----------------------------------
+
+              BIND(
+                COALESCE(
+                  ?qualifiedSense,
+                  ?derivedSense,
+                  <urn:no-sense>
+                )
+                AS ?safeComponentSense
+              )
+
+              OPTIONAL {
+                ?safeComponentSense
+                  skos:definition ?componentGloss .
+
+                FILTER(LANG(?componentGloss) = "en")
+              }
+
+              FILTER(BOUND(?compound))
+            }
+
+            # Preserve repeated components when
+            # represented by separate statements
+
+            GROUP BY
+              ?lexeme
+              ?compound
+              ?compoundStatement
+              ?seriesOrdinal
+          }
+
+          # --------------------------------------
+          # 1j. Construct component label
+          # --------------------------------------
+
+          BIND(
+            CONCAT(
+              ?componentLemmas,
+
+              IF(
+                COALESCE(?componentGlosses, "") != "",
+                CONCAT(" [", ?componentGlosses, "]"),
+                ""
+              )
+            )
+            AS ?compoundLabel
+          )
+        }
+
+        # Request numeric component ordering
+        # Components without ordinals appear last
+
+        ORDER BY
+          ?lexeme
+          ASC(
+            COALESCE(
+              xsd:integer(?seriesOrdinal),
+              2147483647
+            )
+          )
+          ?compoundStatement
       }
-	}
-    ORDER BY xsd:integer(?seriesordinal)
     }
-    GROUP BY ?lexeme ?sensedefs
-  }UNION{
-    SELECT ?lexeme (GROUP_CONCAT(?lexeme; separator=" // ") AS ?compounds)
-      (GROUP_CONCAT(DISTINCT ?compoundLabel; separator=" // ") AS ?compoundsLabel) WHERE {
-      ?lexeme wdt:P5191 wd:${ l } .
-      ?lexeme wikibase:lemma ?compoundlabel .
-      OPTIONAL {
-          ?lexeme ontolex:sense ?sense .
-          ?sense skos:definition ?sensedeff .
-		  FILTER(LANG(?sensedeff) = "en")		  
-      }  
-      BIND(COALESCE(CONCAT(" [",?sensedeff,"]"), "") AS ?sensedef)
-      BIND(CONCAT(?compoundlabel,?sensedef) AS ?compoundLabel)
-    }GROUP BY ?lexeme
+
+    GROUP BY ?lexeme
   }
-  
+
+  # ==========================================
+  # 2. Retrieve primary lexeme lemmas
+  # ==========================================
+
   ?lexeme wikibase:lemma ?lexemelabel .
+
+  # ==========================================
+  # 3. Retrieve lexical category
+  # ==========================================
+
   OPTIONAL {
-	  ?lexeme wikibase:lexicalCategory ?lexical_category .
-	  ?lexical_category rdfs:label ?lexical_categoryLabel .
-	  FILTER (LANG(?lexical_categoryLabel) = 'en')
+    ?lexeme wikibase:lexicalCategory ?lexical_category .
   }
+
+  BIND(
+    COALESCE(
+      ?lexical_category,
+      <urn:no-lexical-category>
+    )
+    AS ?safeLexicalCategory
+  )
+
   OPTIONAL {
-    ?lexeme ontolex:sense ?senseitem.
-    ?senseitem skos:definition ?gloss.
-    OPTIONAL {
-      ?senseitem wdt:P5137|wdt:P9970 ?sensee.
-      ?sensee rdfs:label ?senseLab.
-      FILTER(LANG(?senseLab) = "en")
-    }
+    ?safeLexicalCategory
+      rdfs:label ?lexical_categoryLabel .
+
+    FILTER(LANG(?lexical_categoryLabel) = "en")
+  }
+
+  # ==========================================
+  # 4. Retrieve senses with English glosses
+  # ==========================================
+
+  OPTIONAL {
+    ?lexeme ontolex:sense ?senseitem .
+
+    ?senseitem skos:definition ?gloss .
+
     FILTER(LANG(?gloss) = "en")
-    BIND(COALESCE(?sensee, "") AS ?sensse)
-    BIND(CONCAT(?gloss, COALESCE(CONCAT(" [", ?senseLab, " (", STRAFTER(STR(?sensee), "http://www.wikidata.org/entity/"), ")", "]"),"")) AS ?senseLabell)
   }
+
+  BIND(
+    COALESCE(
+      ?senseitem,
+      <urn:no-sense>
+    )
+    AS ?safeSenseItem
+  )
+
+  # ==========================================
+  # 5. Retrieve items associated with senses
+  # ==========================================
+
+  OPTIONAL {
+    VALUES ?senseProperty {
+      wdt:P5137
+      wdt:P9970
+    }
+
+    ?safeSenseItem ?senseProperty ?sensee .
+  }
+
+  BIND(
+    COALESCE(
+      ?sensee,
+      <urn:no-sense-item>
+    )
+    AS ?safeSenseEntity
+  )
+
+  # ==========================================
+  # 6. Retrieve sense item labels
+  # ==========================================
+
+  OPTIONAL {
+    ?safeSenseEntity rdfs:label ?senseLab .
+
+    FILTER(LANG(?senseLab) = "en")
+  }
+
+  # ==========================================
+  # 7. Format complete sense label
+  # ==========================================
+
+  BIND(
+    CONCAT(
+      STR(?gloss),
+
+      COALESCE(
+        CONCAT(
+          " [",
+          STR(?senseLab),
+          " (",
+          STRAFTER(
+            STR(?sensee),
+            "http://www.wikidata.org/entity/"
+          ),
+          ")]"
+        ),
+        ""
+      )
+    )
+    AS ?senseLabell
+  )
 }
-GROUP BY ?lexeme ?lexical_category ?lexical_categoryLabel ?compounds ?compoundsLabel
+
+GROUP BY
+  ?lexeme
+  ?lexical_category
+  ?lexical_categoryLabel
+  ?compounds
+  ?compoundsLabel
 `
 
 
