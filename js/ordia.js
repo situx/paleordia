@@ -667,7 +667,8 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 
 			var dtApi = $(element).DataTable();
 			var wrapper = dtApi.table().container();
-			var $filterInput = $(".dataTables_filter input");
+			//var $filterInput = $(".dataTables_filter input");
+			var $filterInput = $(wrapper).find(".dataTables_filter input, .dt-search input");
 
 			if (dtApi.buttons().count() > 0) {
 				dtApi.button().add(null, {
