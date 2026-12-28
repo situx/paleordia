@@ -70,7 +70,6 @@ ORDER BY ?order
 `;
 
 lexemesSparql=`
-
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX dct: <http://purl.org/dc/terms/>
@@ -79,82 +78,435 @@ PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-SELECT ?lexeme        
-(GROUP_CONCAT(DISTINCT ?lexemeLab; SEPARATOR = " // ") AS ?lexemeLabel) 
-?lexemeLabel2
-(GROUP_CONCAT(DISTINCT STR(?sensee); SEPARATOR = " // ") AS ?senses)
-(GROUP_CONCAT(DISTINCT ?senselabel; SEPARATOR = " // ") AS ?sensesLabel)
-?lexical_category ?lexical_categoryLabel WHERE {
-  ?lexeme rdf:type ontolex:LexicalEntry;
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+
+SELECT ?lexeme
+  (GROUP_CONCAT(DISTINCT ?lexemeLab; SEPARATOR = " // ") AS ?lexemeLabel)
+  ?lexemeLabel2
+  (GROUP_CONCAT(DISTINCT STR(?sensee); SEPARATOR = " // ") AS ?senses)
+  (GROUP_CONCAT(DISTINCT ?senselabel; SEPARATOR = " // ") AS ?sensesLabel)
+  ?lexical_category
+  ?lexical_categoryLabel
+WHERE {
+
+  ?lexeme rdf:type ontolex:LexicalEntry ;
     dct:language wd:${ q } ;
     wikibase:lemma ?lexemeLab ;
-	wikibase:lexicalCategory ?lexical_category.
-  ?lexical_category rdfs:label ?lexical_categoryLabel.
+    wikibase:lexicalCategory ?lexical_category .
+
+  ?lexical_category rdfs:label ?lexical_categoryLabel .
+
   FILTER(LANG(?lexical_categoryLabel) = "en")
+
+
+  # ==========================================
+  # Verbal stems and base lexemes
+  # ==========================================
+
   OPTIONAL {
-    SELECT ?lexeme (GROUP_CONCAT(DISTINCT ?dictEntry; SEPARATOR = ",<br/>") AS ?lexDictNames) WHERE {
-      ?lexeme p:P1343 ?stmt .
-      ?stmt pq:P1810 ?namedAs .
-      
+    SELECT ?lexeme
+      (GROUP_CONCAT(DISTINCT ?stemLab; SEPARATOR = " // ") AS ?stemLabel)
+      (GROUP_CONCAT(DISTINCT ?stemShort; SEPARATOR = " // ") AS ?stemShortLabel)
+      (GROUP_CONCAT(DISTINCT ?baseDisplay; SEPARATOR = " // ") AS ?baseLexemeLabel)
+    WHERE {
+
+      ?lexeme dct:language wd:Q35518 ;
+        wikibase:lexicalCategory wd:Q24905 ;
+        wdt:P5186 ?stem .
+
+      ?stem rdfs:label ?stemLab .
+
+      FILTER(LANG(?stemLab) = "en")
+
+      # Convert e.g. D-Stem to D, Gtn-Stem to Gtn
+
+      BIND(
+        REPLACE(
+          STR(?stemLab),
+          "\\s*[-–—]?\\s*stem\\s*$",
+          "",
+          "i"
+        ) AS ?stemShort
+      )
+
       OPTIONAL {
-        ?stmt ps:P1343 / wdt:P1813 ?shortName .
+
+        # G-stem: the lexeme is its own base
+
+        {
+          ?lexeme wdt:P5186 ?stem ;
+            wikibase:lemma ?baseLemma .
+
+          FILTER(?stem = wd:Q117618297)
+
+          BIND(?lexeme AS ?base)
+        }
+
+        UNION
+
+        # Other stems: identify the G-stem by
+        # shared root and dictionary entry
+
+        {
+          ?lexeme wdt:P5186 ?stem ;
+            wdt:P5920 ?root ;
+            p:P1343 ?stemEntry .
+
+          FILTER(?stem != wd:Q117618297)
+
+          ?base dct:language wd:Q35518 ;
+            wikibase:lexicalCategory wd:Q24905 ;
+            wdt:P5186 wd:Q117618297 ;
+            wdt:P5920 ?root ;
+            wikibase:lemma ?baseLemma ;
+            p:P1343 ?baseEntry .
+
+          VALUES ?dictionary {
+            wd:Q115610663  # CDA
+            wd:Q419590     # AHw
+          }
+
+          ?stemEntry ps:P1343 ?dictionary ;
+            pq:P304 ?page ;
+            pq:P1810 ?heading .
+
+          ?baseEntry ps:P1343 ?dictionary ;
+            pq:P304 ?page ;
+            pq:P1810 ?heading .
+
+          FILTER(?base != ?lexeme)
+        }
+
+        FILTER(LANG(?baseLemma) = "akk-latn")
+
+        BIND(
+          STRAFTER(
+            STR(?base),
+            "http://www.wikidata.org/entity/"
+          ) AS ?baseId
+        )
+
+        # Escape HTML characters in the lemma
+
+        BIND(
+          REPLACE(
+            REPLACE(
+              REPLACE(STR(?baseLemma), "&", "&amp;"),
+              "<", "&lt;"
+            ),
+            ">", "&gt;"
+          ) AS ?escapedBaseLemma
+        )
+
+        # Clickable link to the base lexeme
+
+        BIND(
+          CONCAT(
+            "<a target='_blank' rel='noopener noreferrer' ",
+            "href='https://www.wikidata.org/wiki/Lexeme:",
+            ?baseId,
+            "'>",
+            ?escapedBaseLemma,
+            " (",
+            ?baseId,
+            ")</a>"
+          ) AS ?baseDisplay
+        )
       }
-      
-      BIND(COALESCE(?shortName, "") AS ?dictPrefix)
-      BIND(IF(?dictPrefix != "", CONCAT(?dictPrefix, ":&nbsp;", REPLACE(STR(?namedAs), " ", "&nbsp;")), REPLACE(STR(?namedAs), " ", "&nbsp;")) AS ?dictEntry)
     }
     GROUP BY ?lexeme
   }
- # Render collapsible <details> with an inline SVG exclamation icon
-  BIND(IF(BOUND(?lexDictNames) && ?lexDictNames != "", 
+
+
+  # ==========================================
+  # Dictionary headwords
+  # ==========================================
+
+  OPTIONAL {
+    SELECT ?lexeme
+      (GROUP_CONCAT(DISTINCT ?dictEntry; SEPARATOR = ",<br/>") AS ?lexDictNames)
+    WHERE {
+
+      ?lexeme p:P1343 ?stmt .
+      ?stmt pq:P1810 ?namedAs .
+
+      OPTIONAL {
+        ?stmt ps:P1343 / wdt:P1813 ?shortName .
+      }
+
+      BIND(
+        COALESCE(?shortName, "")
+        AS ?dictPrefix
+      )
+
+      BIND(
+        IF(
+          ?dictPrefix != "",
           CONCAT(
-            "<details class='dict-details' style='display:inline;'>",
-            "<summary title='",?lexDictNames,"'>",
-            "<svg xmlns='http://w3.org' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>",
-            "<circle cx='12' cy='12' r='10'/>",
-            "<line x1='12' y1='8' x2='12' y2='12'/>",
-            "<line x1='12' y1='16' x2='12.01' y2='16'/>",
-            "</svg>",
-            "</summary> ",
-            "<small class='dict-qual'>", ?lexDictNames, "</small>",
-            "</details>"
-          ), 
-          "") AS ?variants)
+            ?dictPrefix,
+            ":&nbsp;",
+            REPLACE(STR(?namedAs), " ", "&nbsp;")
+          ),
+          REPLACE(STR(?namedAs), " ", "&nbsp;")
+        ) AS ?dictEntry
+      )
+    }
+    GROUP BY ?lexeme
+  }
+
+
+  # ==========================================
+  # Visible stem abbreviation
+  # e.g. (G), (D), (Š), (Gt), (Gtn)
+  # ==========================================
+
+  BIND(
+    IF(
+      COALESCE(?stemShortLabel, "") != "",
+      CONCAT(
+        "(",
+        ?stemShortLabel,
+        ")&nbsp;"
+      ),
+      ""
+    ) AS ?stemPrefix
+  )
+
+
+  # ==========================================
+  # Stem information inside the infobox
+  # ==========================================
+
+  BIND(
+    IF(
+      COALESCE(?stemLabel, "") != "",
+      CONCAT(
+        "<strong>Stem:</strong> ",
+        ?stemLabel,
+        "<br/>"
+      ),
+      ""
+    ) AS ?stemInfo
+  )
+
+
+  # ==========================================
+  # Base lexeme inside the infobox
+  # ==========================================
+
+  BIND(
+    IF(
+      COALESCE(?baseLexemeLabel, "") != "",
+      CONCAT(
+        "<strong>Base lexeme:</strong> ",
+        ?baseLexemeLabel,
+        "<br/>"
+      ),
+      ""
+    ) AS ?baseInfo
+  )
+
+
+  # ==========================================
+  # Dictionary names inside the infobox
+  # ==========================================
+
+  BIND(
+    IF(
+      COALESCE(?lexDictNames, "") != "",
+      CONCAT(
+        "<strong>Dictionary headwords:</strong><br/>",
+        ?lexDictNames
+      ),
+      ""
+    ) AS ?dictInfo
+  )
+
+
+  # ==========================================
+  # Combine infobox contents
+  # ==========================================
+
   BIND(
     CONCAT(
-      '<button type="button" class="copy-btn" data-copy="', STR(?lexeme), '" ',
-      'onclick="event.stopPropagation(); navigator.clipboard.writeText(\\'',STR(?lexeme),'\\');"',
+      ?stemInfo,
+      ?baseInfo,
+      ?dictInfo
+    ) AS ?infoContent
+  )
+
+
+  # ==========================================
+  # Render collapsible infobox
+  # ==========================================
+
+  BIND(
+    IF(
+      ?infoContent != "",
+      CONCAT(
+        "<details class='dict-details' style='display:inline;'>",
+
+        "<summary title='Lexeme information'>",
+
+        "<svg xmlns='http://w3.org' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>",
+
+        "<circle cx='12' cy='12' r='10'/>",
+        "<line x1='12' y1='8' x2='12' y2='12'/>",
+        "<line x1='12' y1='16' x2='12.01' y2='16'/>",
+
+        "</svg>",
+        "</summary> ",
+
+        "<small class='dict-qual'>",
+        ?infoContent,
+        "</small>",
+
+        "</details>"
+      ),
+      ""
+    ) AS ?variants
+  )
+
+
+  # ==========================================
+  # Copy button
+  # ==========================================
+
+  BIND(
+    CONCAT(
+      '<button type="button" class="copy-btn" data-copy="',
+      STR(?lexeme),
+      '" ',
+
+      'onclick="event.stopPropagation(); navigator.clipboard.writeText(\'',
+      STR(?lexeme),
+      '\');"',
+
       'title="Copy">',
+
       '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>',
+
       '</button>'
     ) AS ?copyButton
   )
 
-  BIND(CONCAT(COALESCE(?variants,""),?copyButton) AS ?lexemeLabel2)
+
+  # ==========================================
+  # Final lexemeLabel2
+  # Stem + infobox + copy button
+  # ==========================================
+
+  BIND(
+    CONCAT(
+      COALESCE(?stemPrefix, ""),
+      COALESCE(?variants, ""),
+      ?copyButton
+    ) AS ?lexemeLabel2
+  )
+
+
+  # ==========================================
+  # Senses
+  # ==========================================
+
   OPTIONAL {
-    ?lexeme ontolex:sense ?senseitem.   
+
+    ?lexeme ontolex:sense ?senseitem .
+
     OPTIONAL {
-      ?senseitem wdt:P5137|wdt:P9970 ?sense.
-      ?sense rdfs:label ?senseLab.
-      FILTER(LANG(?senseLab)="en")
-	  BIND(COALESCE(STRAFTER(STR(?sense), "http://www.wikidata.org/entity/"), "") AS ?sensse)
-      BIND(COALESCE(STRAFTER(STR(?senseitem), "http://www.wikidata.org/entity/"), "") AS ?sensel)
+
+      ?senseitem wdt:P5137|wdt:P9970 ?sense .
+      ?sense rdfs:label ?senseLab .
+
+      FILTER(LANG(?senseLab) = "en")
+
+      BIND(
+        COALESCE(
+          STRAFTER(
+            STR(?sense),
+            "http://www.wikidata.org/entity/"
+          ),
+          ""
+        ) AS ?sensse
+      )
+
+      BIND(
+        COALESCE(
+          STRAFTER(
+            STR(?senseitem),
+            "http://www.wikidata.org/entity/"
+          ),
+          ""
+        ) AS ?sensel
+      )
     }
-	OPTIONAL {
-		FILTER("${ displaylang }"!="en")
-		?senseitem skos:definition ?glosss.
-		FILTER(LANG(?glosss)="${ displaylang }")
-		BIND(CONCAT(?glosss,"@${ displaylang }") AS ?gloss)
-	}
-	OPTIONAL {
-		?senseitem skos:definition ?gloss.
-		FILTER(LANG(?gloss)="en")
-	}
-	BIND(COALESCE(?sense, "#") AS ?sensee)
-    BIND(CONCAT(?gloss, COALESCE(CONCAT(" [", ?senseLab, " (", ?sensse, ")", "] <a target='_blank' href='../ls/?l=",STRAFTER(STR(?lexeme), "http://www.wikidata.org/entity/"),"&s=",STRAFTER(STR(?sensel),"-"),"&qLabel=",STR(?senseLab),"'>&#8599;</a>"),"")) AS ?senselabel)
+
+    OPTIONAL {
+      FILTER("en" != "en")
+
+      ?senseitem skos:definition ?glosss .
+
+      FILTER(LANG(?glosss) = "en")
+
+      BIND(
+        CONCAT(?glosss, "@en")
+        AS ?gloss
+      )
+    }
+
+    OPTIONAL {
+
+      ?senseitem skos:definition ?gloss .
+
+      FILTER(LANG(?gloss) = "en")
+    }
+
+    BIND(
+      COALESCE(?sense, "#")
+      AS ?sensee
+    )
+
+    BIND(
+      CONCAT(
+        ?gloss,
+
+        COALESCE(
+          CONCAT(
+            " [",
+            ?senseLab,
+            " (",
+            ?sensse,
+            ")",
+            "] <a target='_blank' href='../ls/?l=",
+
+            STRAFTER(
+              STR(?lexeme),
+              "http://www.wikidata.org/entity/"
+            ),
+
+            "&s=",
+            STRAFTER(STR(?sensel), "-"),
+
+            "&qLabel=",
+            STR(?senseLab),
+
+            "'>&#8599;</a>"
+          ),
+          ""
+        )
+      ) AS ?senselabel
+    )
   }
 }
-GROUP BY ?lexeme ?lexical_category ?lexical_categoryLabel ?lexemeLabel2
+
+GROUP BY
+  ?lexeme
+  ?lexical_category
+  ?lexical_categoryLabel
+  ?lexemeLabel2
+
 ORDER BY ?lexemeLabel
 `
 	
