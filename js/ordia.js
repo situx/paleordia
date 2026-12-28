@@ -607,7 +607,7 @@ function sparqlToDataTable(sparql, element, options={}, referencesQueryParam=nul
 
     if(desc!=""){
 	$(element).append(
-	    '<caption><a href="https://query.wikidata.org/#' + 
+	    '<caption><a href="https://query-next.wikidata.org/#' + 
 		encodeURIComponent(sparql) +'" target="_blank">Edit on query.Wikidata.org</a><span style="float:right"><button disabled class="btn btn-outline-dark btn-sm" id="infoButton" title="'+desc+'">&#9432;</button></span></caption>');
 	}else{
 	$(element).append(
