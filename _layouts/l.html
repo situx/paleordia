@@ -1210,6 +1210,136 @@ GROUP BY
     <table class="table table-hover" id="compounds"></table>
 	</div>
     <h2>Compound, <span style="color:#778899">translations</span> and derivation graph</h2>
+	 <style>
+  .graph-legend {
+    font-size: 0.85rem;
+    border: 1px solid #cccccc;
+    border-radius: 5px;
+    padding: 6px 10px;
+    margin: 8px 0;
+  }
+
+  .graph-legend summary {
+    cursor: pointer;
+    font-weight: 600;
+    user-select: none;
+  }
+
+  .graph-legend-content {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 30px;
+    padding-top: 8px;
+  }
+
+  .graph-legend-section {
+    min-width: 150px;
+  }
+
+  .graph-legend-heading {
+    font-weight: 600;
+    margin-bottom: 5px;
+  }
+
+  .graph-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 3px 0;
+  }
+
+  .graph-legend-color {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 1px solid #999999;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  .graph-legend-symbol {
+    display: inline-block;
+    width: 16px;
+    text-align: center;
+    font-weight: bold;
+    flex-shrink: 0;
+  }
+</style>
+
+<details class="graph-legend">
+  <summary>Graph legend</summary>
+
+  <div class="graph-legend-content">
+
+    <!-- Node colors -->
+    <div class="graph-legend-section">
+      <div class="graph-legend-heading">Node colors</div>
+
+      <div class="graph-legend-item">
+        <span class="graph-legend-color"
+              style="background-color: #FFFFFF;"
+              aria-hidden="true"></span>
+        Same language
+      </div>
+
+      <div class="graph-legend-item">
+        <span class="graph-legend-color"
+              style="background-color: #778899;"
+              aria-hidden="true"></span>
+        Different language
+      </div>
+
+      <div class="graph-legend-item">
+        <span class="graph-legend-color"
+              style="background-color: #FFC266;"
+              aria-hidden="true"></span>
+        Linguistic root
+      </div>
+    </div>
+
+    <!-- Relationship markers -->
+    <div class="graph-legend-section">
+      <div class="graph-legend-heading">Relationships</div>
+
+      <div class="graph-legend-item">
+        <span class="graph-legend-symbol"
+              aria-hidden="true">■</span>
+        Combines lexemes
+      </div>
+
+      <div class="graph-legend-item">
+        <span class="graph-legend-symbol"
+              aria-hidden="true">▲</span>
+        Derived from
+      </div>
+
+      <div class="graph-legend-item">
+        <span class="graph-legend-symbol"
+              aria-hidden="true">●</span>
+        Translation
+      </div>
+
+      <div class="graph-legend-item">
+        <span class="graph-legend-symbol"
+              aria-hidden="true">◆</span>
+        Root
+      </div>
+
+      <div class="graph-legend-item">
+        <span class="graph-legend-symbol"
+              aria-hidden="true">+</span>
+        Based on
+      </div>
+
+      <div class="graph-legend-item">
+        <span class="graph-legend-symbol"
+              aria-hidden="true">=</span>
+        Same lexeme / spelling variant
+      </div>
+    </div>
+
+  </div>
+</details>
     <button class="btn btn-outline-dark btn-sm glyphicon glyphicon-fullscreen" onclick="toggleFullScreen('wikidataembed')">FullScreen</button>
     <div class="embed-responsive embed-responsive-4by3">  
 	 <iframe id="wikidataembed" loading="lazy" class="embed-responsive-item" 
