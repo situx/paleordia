@@ -5,7 +5,6 @@ layout: base
 <script type="text/javascript">
 lexemesSparql =`
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX dct: <http://purl.org/dc/terms/>
 PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
 PREFIX wikibase: <http://wikiba.se/ontology#>
@@ -15,97 +14,442 @@ PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
-SELECT ?lexeme (GROUP_CONCAT(DISTINCT ?lexemeLab; SEPARATOR = " // ") AS ?lexemeLabel) 
-(GROUP_CONCAT(DISTINCT ?sensee; SEPARATOR = " // ") AS ?senses)
-(GROUP_CONCAT(DISTINCT ?senselabel; SEPARATOR = " // ") AS ?sensesLabel)
-?lexical_category ?lexical_categoryLabel ?refnumber (COUNT(?dict) as ?refs) WHERE {
-  ?lexeme rdf:type ontolex:LexicalEntry;
-    dct:language wd:${ l } ;
-    p:P1343 ?lex . ?lex ps:P1343 wd:${ q } .
-    ?lexeme wdt:P1343 ?dict .
-    OPTIONAL{wd:${ q } p:P724 ?inetarchive_stat . ?inetarchive_stat ps:P724 ?inetarchive . OPTIONAL{?inetarchive_stat pq:P8330 ?offset .}OPTIONAL{?inetarchive_stat pq:P478 ?inettvol . }}
-  OPTIONAL { ?lex pq:P478 ?refvoll. }
-  BIND(COALESCE(?inettvol, "") As ?inetvol)
-  BIND(COALESCE(?refvoll, "") As ?refvol)
-  FILTER(!(BOUND(?inettvol) && BOUND(?refvoll)) || ?inetvol=?refvol)
-  OPTIONAL { ?lex pq:P1810 ?refnum. }
-  OPTIONAL { ?lex pq:P7421 ?refline. }
-  OPTIONAL { ?lex pq:P304 ?refpage. }
-  OPTIONAL { ?lex pq:P3903 ?refcol. }
-  OPTIONAL { ?lex pq:P958 ?refsect. }
-  BIND(COALESCE(CONCAT(" ",?refnum), "") AS ?thenum)
-  BIND(COALESCE(CONCAT(" [v. ", ?refvoll,"]"), "") AS ?thevol)
-  BIND(COALESCE(CONCAT(" [p. ", ?refpage, COALESCE(CONCAT(" ", ?refsect), ""), COALESCE(CONCAT(" ", ?refcol), ""), "]"), "") AS ?thepage)
-  BIND(COALESCE(CONCAT(" [l. ", ?refline, "]"), "") AS ?theline)
-  BIND(IF(bound(?offset), xsd:integer(?refpage)+xsd:integer(?offset), ?refpage) AS ?realpage)
-  BIND(COALESCE(CONCAT(" <a target='_blank' href='https://archive.org/details/",?inetarchive,COALESCE(CONCAT("/page/n",STR(?realpage),"/mode/1up?view=theater"),""),"'>↗</a>"),"") AS ?sourceUrl)
-  BIND(CONCAT(?thevol, ?thepage, ?theline, ?thenum,?sourceUrl) AS ?refnumber)
-   ?lexeme wikibase:lemma ?lexemeLab ;
-	wikibase:lexicalCategory ?lexical_category .
-  ?lexical_category rdfs:label ?lexical_categoryLabel.
-  FILTER(LANG(?lexical_categoryLabel) = "en")
-  OPTIONAL {
-    ?lexeme ontolex:sense ?senseitem.   
-    OPTIONAL {
-      ?senseitem wdt:P5137|wdt:P9970 ?sense.
-      ?sense rdfs:label ?senseLab.
-      FILTER(LANG(?senseLab)="en")
-	  BIND(COALESCE(STRAFTER(STR(?sense), "http://www.wikidata.org/entity/"), "") AS ?sensse)
-      BIND(COALESCE(STRAFTER(STR(?senseitem), "http://www.wikidata.org/entity/"), "") AS ?sensel)
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT
+    ?lexeme
+    ?lexemeLabel
+    ?senses
+    ?sensesLabel
+    ?lexical_category
+    ?lexical_categoryLabel
+    ?refnumber
+    ?refs
+WHERE {
+
+    # --------------------------------------------------
+    # 1. Retrieve and aggregate lemmas
+    # --------------------------------------------------
+
+    {
+        SELECT
+            ?lexeme
+            ?lexical_category
+            (GROUP_CONCAT(DISTINCT ?lexemeLab;
+                SEPARATOR=" // ") AS ?lexemeLabel)
+        WHERE {
+            ?lexeme
+                dct:language wd:${ l } ;
+                p:P1343/ps:P1343 wd:${ q } ;
+                wikibase:lemma ?lexemeLab ;
+                wikibase:lexicalCategory ?lexical_category .
+        }
+        GROUP BY
+            ?lexeme
+            ?lexical_category
     }
-	OPTIONAL {
-		FILTER("${ displaylang }"!="en")
-		?senseitem skos:definition ?glosss.
-		FILTER(LANG(?glosss)="${ displaylang }")
-		BIND(CONCAT(?glosss,"@${ displaylang }") AS ?gloss)
-	}
-	OPTIONAL {
-		?senseitem skos:definition ?gloss.
-		FILTER(LANG(?gloss)="en")
-	}
-	BIND(COALESCE(?sense, "#") AS ?sensee)
-    BIND(CONCAT(?gloss, COALESCE(CONCAT(" [", ?senseLab, " (", ?sensse, ")", "] <a target='_blank' href='../ls/?l=",STRAFTER(STR(?lexeme), "http://www.wikidata.org/entity/"),"&s=",STRAFTER(STR(?sensel),"-"),"&qLabel=",STR(?senseLab),"'>&#8599;</a>"),"")) AS ?senselabel)
-  }
+
+    # --------------------------------------------------
+    # 2. Count distinct dictionary sources
+    # --------------------------------------------------
+
+    {
+        SELECT
+            ?lexeme
+            (COUNT(DISTINCT ?dict) AS ?refs)
+        WHERE {
+            ?lexeme
+                dct:language wd:${ l } ;
+                p:P1343/ps:P1343 wd:${ q } ;
+                wdt:P1343 ?dict .
+        }
+        GROUP BY ?lexeme
+    }
+
+    # --------------------------------------------------
+    # 3. Retrieve dictionary reference information
+    # --------------------------------------------------
+
+    {
+        SELECT DISTINCT
+            ?lexeme
+            ?refnumber
+        WHERE {
+            ?lexeme
+                dct:language wd:${ l } ;
+                p:P1343 ?lex .
+
+            ?lex ps:P1343 wd:${ q } .
+
+            OPTIONAL { ?lex pq:P478 ?refvoll . }
+            OPTIONAL { ?lex pq:P1810 ?refnum . }
+            OPTIONAL { ?lex pq:P7421 ?refline . }
+            OPTIONAL { ?lex pq:P304 ?refpage . }
+            OPTIONAL { ?lex pq:P3903 ?refcol . }
+            OPTIONAL { ?lex pq:P958 ?refsect . }
+
+            # ------------------------------------------
+            # Internet Archive links and volume matching
+            # ------------------------------------------
+
+            OPTIONAL {
+                wd:${ q } p:P724 ?inetarchive_stat .
+
+                ?inetarchive_stat
+                    ps:P724 ?inetarchive .
+
+                OPTIONAL {
+                    ?inetarchive_stat pq:P8330 ?offset .
+                }
+
+                OPTIONAL {
+                    ?inetarchive_stat pq:P478 ?inettvol .
+                }
+
+                FILTER(
+                    !BOUND(?inettvol) ||
+                    !BOUND(?refvoll) ||
+                    ?inettvol = ?refvoll
+                )
+            }
+
+            # ------------------------------------------
+            # Format dictionary reference components
+            # ------------------------------------------
+
+            BIND(
+                COALESCE(CONCAT(" ", ?refnum), "")
+                AS ?thenum
+            )
+
+            BIND(
+                COALESCE(
+                    CONCAT(" [v. ", ?refvoll, "]"),
+                    ""
+                ) AS ?thevol
+            )
+
+            BIND(
+                COALESCE(
+                    CONCAT(
+                        " [p. ",
+                        ?refpage,
+                        COALESCE(
+                            CONCAT(" ", ?refsect), ""
+                        ),
+                        COALESCE(
+                            CONCAT(" ", ?refcol), ""
+                        ),
+                        "]"
+                    ),
+                    ""
+                ) AS ?thepage
+            )
+
+            BIND(
+                COALESCE(
+                    CONCAT(" [l. ", ?refline, "]"),
+                    ""
+                ) AS ?theline
+            )
+
+            # ------------------------------------------
+            # Apply Internet Archive page offset
+            # ------------------------------------------
+
+            BIND(
+                COALESCE(
+                    xsd:integer(?refpage) +
+                    xsd:integer(?offset),
+                    ?refpage
+                ) AS ?realpage
+            )
+
+            BIND(
+                COALESCE(
+                    CONCAT(
+                        " <a target='_blank' href='",
+                        "https://archive.org/details/",
+                        ?inetarchive,
+                        COALESCE(
+                            CONCAT(
+                                "/page/n",
+                                STR(?realpage),
+                                "/mode/1up?view=theater"
+                            ),
+                            ""
+                        ),
+                        "'>↗</a>"
+                    ),
+                    ""
+                ) AS ?sourceUrl
+            )
+
+            BIND(
+                CONCAT(
+                    ?thevol,
+                    ?thepage,
+                    ?theline,
+                    ?thenum,
+                    ?sourceUrl
+                ) AS ?refnumber
+            )
+        }
+    }
+
+    # --------------------------------------------------
+    # 4. Aggregate senses independently
+    # --------------------------------------------------
+
+    OPTIONAL {
+        SELECT
+            ?lexeme
+            (GROUP_CONCAT(DISTINCT ?sensee;
+                SEPARATOR=" // ") AS ?senses)
+            (GROUP_CONCAT(DISTINCT ?senselabel;
+                SEPARATOR=" // ") AS ?sensesLabel)
+        WHERE {
+            ?lexeme
+                dct:language wd:${ l } ;
+                p:P1343/ps:P1343 wd:${ q } ;
+                ontolex:sense ?senseitem .
+
+            # ------------------------------------------
+            # Retrieve semantic mappings
+            # ------------------------------------------
+
+            OPTIONAL {
+                ?senseitem
+                    wdt:P5137|wdt:P9970 ?senseEntity .
+
+                ?senseEntity rdfs:label ?senseLab .
+
+                FILTER(LANG(?senseLab) = "en")
+            }
+
+            # ------------------------------------------
+            # Retrieve preferred display language gloss
+            # ------------------------------------------
+
+            OPTIONAL {
+                ?senseitem skos:definition ?localizedGloss .
+
+                FILTER("${ displaylang }" != "en")
+                FILTER(
+                    LANG(?localizedGloss) = "${ displaylang }"
+                )
+            }
+
+            # ------------------------------------------
+            # Retrieve English fallback gloss
+            # ------------------------------------------
+
+            OPTIONAL {
+                ?senseitem skos:definition ?englishGloss .
+
+                FILTER(LANG(?englishGloss) = "en")
+            }
+
+            BIND(
+                COALESCE(
+                    CONCAT(
+                        STR(?localizedGloss),
+                        "@${ displaylang }"
+                    ),
+                    STR(?englishGloss)
+                ) AS ?gloss
+            )
+
+            # ------------------------------------------
+            # Format sense identifiers
+            # ------------------------------------------
+
+            BIND(
+                STRAFTER(
+                    STR(?senseEntity),
+                    "http://www.wikidata.org/entity/"
+                ) AS ?sensse
+            )
+
+            BIND(
+                STRAFTER(
+                    STR(?senseitem),
+                    "http://www.wikidata.org/entity/"
+                ) AS ?sensel
+            )
+
+            BIND(
+                STRAFTER(
+                    STR(?lexeme),
+                    "http://www.wikidata.org/entity/"
+                ) AS ?lexemeId
+            )
+
+            BIND(
+                COALESCE(STR(?senseEntity), "#")
+                AS ?sensee
+            )
+
+            # ------------------------------------------
+            # Construct PaleOrdia sense labels and links
+            # ------------------------------------------
+
+            BIND(
+                CONCAT(
+                    ?gloss,
+                    COALESCE(
+                        CONCAT(
+                            " [",
+                            STR(?senseLab),
+                            " (",
+                            ?sensse,
+                            ")] ",
+                            "<a target='_blank' href='../ls/?l=",
+                            ?lexemeId,
+                            "&s=",
+                            STRAFTER(?sensel, "-"),
+                            "&qLabel=",
+                            STR(?senseLab),
+                            "'>&#8599;</a>"
+                        ),
+                        ""
+                    )
+                ) AS ?senselabel
+            )
+        }
+        GROUP BY ?lexeme
+    }
+
+    # --------------------------------------------------
+    # 5. Retrieve lexical category labels
+    # --------------------------------------------------
+
+    ?lexical_category
+        rdfs:label ?lexical_categoryLabel .
+
+    FILTER(LANG(?lexical_categoryLabel) = "en")
 }
-GROUP BY ?lexeme ?lexical_category ?lexical_categoryLabel ?refnumber
-LIMIT 15000
 `
 
 
 lexemesSparqlP=`
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX dct: <http://purl.org/dc/terms/>
 PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
 PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-  SELECT DISTINCT ?lexeme (GROUP_CONCAT(DISTINCT ?lexemeLab; separator=" // ") AS ?lexemeLabel) ?lexical_category ?lexical_categoryLabel (GROUP_CONCAT(DISTINCT ?senseval; separator=" / ") as ?sense)
-	(GROUP_CONCAT(DISTINCT ?senselabel; separator=" / ") as ?senseLabel) (CONCAT(?formaturl,?refnumber) AS ?refnumberUrl) ?refnumber WHERE {
-	 {
-   SELECT ?lexeme ?lexemeLab ?refnumber ?lexical_category ?lexical_categoryLabel WHERE {
-	?lexeme rdf:type ontolex:LexicalEntry;
-		dct:language wd:${ l };
-		wikibase:lemma ?lexemeLab ;    
-        wdt:${ p } ?refnumber ; 		
-		wikibase:lexicalCategory ?lexical_category .
+
+SELECT
+    ?lexeme
+    ?lexemeLabel
+    ?lexical_category
+    ?lexical_categoryLabel
+    ?sense
+    ?senseLabel
+    ?refnumberUrl
+    ?refnumber
+WHERE {
+
+    # --------------------------------------------------
+    # 1. Select relevant lexemes and aggregate lemmas
+    # --------------------------------------------------
+
+    {
+        SELECT
+            ?lexeme
+            ?lexical_category
+            ?refnumber
+            (GROUP_CONCAT(DISTINCT ?lexemeLab;
+                SEPARATOR=" // ") AS ?lexemeLabel)
+        WHERE {
+            ?lexeme
+                dct:language wd:${ l } ;
+                wdt:${ p } ?refnumber ;
+                wikibase:lemma ?lexemeLab ;
+                wikibase:lexicalCategory ?lexical_category .
+        }
+        GROUP BY
+            ?lexeme
+            ?lexical_category
+            ?refnumber
+    }
+
+    # --------------------------------------------------
+    # 2. Aggregate senses independently
+    # --------------------------------------------------
+
+    OPTIONAL {
+        SELECT
+            ?lexeme
+            (GROUP_CONCAT(DISTINCT ?senseval;
+                SEPARATOR=" / ") AS ?sense)
+            (GROUP_CONCAT(DISTINCT ?senselabel;
+                SEPARATOR=" / ") AS ?senseLabel)
+        WHERE {
+            ?lexeme
+                dct:language wd:${ l } ;
+                wdt:${ p } ?senseRefnumber ;
+                ontolex:sense ?senseEntity .
+
+            ?senseEntity skos:definition ?gloss .
+            FILTER(LANG(?gloss) = "en")
+
+            OPTIONAL {
+                ?senseEntity
+                    wdt:P5137|wdt:P9970 ?senseval .
+
+                ?senseval rdfs:label ?senselab .
+                FILTER(LANG(?senselab) = "en")
+            }
+
+            BIND(
+                CONCAT(
+                    STR(?gloss),
+                    COALESCE(
+                        CONCAT(
+                            " [",
+                            STR(?senselab),
+                            " (",
+                            STRAFTER(
+                                STR(?senseval),
+                                "http://www.wikidata.org/entity/"
+                            ),
+                            ")]"
+                        ),
+                        ""
+                    )
+                ) AS ?senselabel
+            )
+        }
+        GROUP BY ?lexeme
+    }
+
+    # --------------------------------------------------
+    # 3. Retrieve lexical category label
+    # --------------------------------------------------
+
     ?lexical_category rdfs:label ?lexical_categoryLabel .
-    FILTER (LANG(?lexical_categoryLabel) = "en")
-	}}
-	OPTIONAL {
-	    ?idpropp wikibase:directClaim wdt:${ p } .
-		?idpropp wdt:P1630 ?formatur .
-		BIND(REPLACE(STR(?formatur), "\\\\$1", "", "i") AS ?formaturl)
-	}
-	
-	OPTIONAL { ?lexeme ontolex:sense ?sense . ?sense skos:definition ?gloss .  FILTER(LANG(?gloss)= "en") 
-	  OPTIONAL {?sense wdt:P5137|wdt:P9970 ?senseval . ?senseval rdfs:label ?senselab .  FILTER(LANG(?senselab)= "en")} 
-	  BIND(CONCAT(?gloss, COALESCE(CONCAT(" [", ?senselab, " (", STRAFTER(STR(?senseval), "http://www.wikidata.org/entity/"), ")", "]"),"")) AS ?senselabel) 
-	}     
-  }
-  GROUP BY ?lexeme ?refnumber ?lexical_category ?lexical_categoryLabel ?formaturl
-  ORDER BY (?refnumber)
+    FILTER(LANG(?lexical_categoryLabel) = "en")
+
+    # --------------------------------------------------
+    # 4. Generate the external identifier URL
+    # --------------------------------------------------
+
+    OPTIONAL {
+        wd:${ p } wdt:P1630 ?formatterUrl .
+    }
+
+    BIND(
+        REPLACE(
+            STR(?formatterUrl),
+            "[$]1",
+            STR(?refnumber)
+        ) AS ?refnumberUrl
+    )
+}
+ORDER BY ?refnumber
 `
 
  $(document).ready(function() {
