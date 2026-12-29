@@ -467,7 +467,7 @@ WHERE {
       ?idpropp wikibase:propertyType wikibase:ExternalId ;
                wikibase:directClaim ?reference .
 
-      ?lexeme dct:language wd:Q35518 ;
+      ?lexeme dct:language wd:${ q } ;
               ?reference ?id .
     }
     GROUP BY ?reference ?idpropp
