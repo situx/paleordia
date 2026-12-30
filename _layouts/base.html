@@ -70,7 +70,26 @@ title: PaleOrdia
 	});
 	</script>
 	<div class="container">
-    {{content}}
+    {% comment %}Mark native query IDs and defer graph URLs in one shared layout. Do not edit individual SPARQL templates.{% endcomment %}
+    {{ content
+       | replace: 'wd:${', 'wd:__native__${'
+       | replace: 'wdt:${', 'wdt:__native__${'
+       | replace: 'p:${', 'p:__native__${'
+       | replace: 'ps:${', 'ps:__native__${'
+       | replace: 'pq:${', 'pq:__native__${'
+       | replace: 'pr:${', 'pr:__native__${'
+       | replace: 'seed:${', 'seed:__native__${'
+       | replace: 'wd%3A${', 'wd%3A__native__${'
+       | replace: 'wdt%3A${', 'wdt%3A__native__${'
+       | replace: '%2Fentity%2F${', '%2Fentity%2F__native__${'
+       | replace: 'src="https://query-next.wikidata.org/embed.html#', 'data-legacy-embed="0" data-wikibase-query="'
+       | replace: 'src="https://query.wikidata.org/embed.html#', 'data-legacy-embed="1" data-wikibase-query="'
+       | replace: 'src="hhttps://query-next.wikidata.org/embed.html#', 'data-legacy-embed="0" data-wikibase-query="'
+       | replace: 'href="https://www.wikidata.org/wiki/${', 'data-native-wikibase-link="1" href="https://www.wikidata.org/wiki/${'
+       | replace: 'href="https://www.wikidata.org/wiki/Lexeme:${', 'data-native-wikibase-link="1" href="https://www.wikidata.org/wiki/Lexeme:${'
+       | replace: 'href="https://www.wikidata.org/wiki/Property:${', 'data-native-wikibase-link="1" href="https://www.wikidata.org/wiki/Property:${'
+       | replace: 'href="https://www.wikidata.org/wiki/Special:NewLexeme?lemma=${', 'data-native-wikibase-link="1" href="https://www.wikidata.org/wiki/Special:NewLexeme?lemma=${'
+    }}
 	</div>
 	{% include footer.html %}
   </body>
@@ -121,6 +140,7 @@ title: PaleOrdia
 		document.body.innerHTML = document.body.innerHTML.replaceAll('${ defaultlang }', defaultlang);
 	}
 	</script>
+<script>$(function () { PaleWikibase.setup("{{site.baseurl}}"); });</script>
 </html>
 
 

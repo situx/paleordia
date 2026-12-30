@@ -4,12 +4,12 @@ layout: base
 
 <script type="text/javascript">
  $(document).ready(function() {
- $.getJSON("https://www.wikidata.org/w/api.php?action=wbsearchentities&origin=*&format=json&search="+q+"&language=en&type=lexeme", function(result){
+ $.getJSON(PaleWikibase.profile().api, {action:"wbsearchentities",origin:"*",format:"json",search:q,language:displaylang,type:"lexeme"}, function(result){
     console.log(result)
 	resstr=""
 	if(result["search"].length>0){	
 		for(res of result["search"]){
-			resstr+="<li class=\"search-result\"><a target=\"_blank\" href=\"{{site.baseurl}}/l?l="+res["id"]+"&qLabel="+res["label"]+"\">"+res["label"]+" ("+res["id"]+")</a> &mdash;"+res["description"]+"<br>"+res["match"]["text"]+" ("+res["match"]["language"]+") &mdash; <a target=\"_blank\" href=\""+res["concepturi"]+"\">Wikidata ↗</a></li>"
+			resstr+="<li class=\"search-result\"><a target=\"_blank\" href=\"{{site.baseurl}}/l?l="+res["id"]+"&qLabel="+res["label"]+"\">"+res["label"]+" ("+res["id"]+")</a> &mdash;"+res["description"]+"<br>"+res["match"]["text"]+" ("+res["match"]["language"]+") &mdash; <a target=\"_blank\" href=\""+res["concepturi"]+"\">"+PaleWikibase.profile().label+" ↗</a></li>"
 		}
 		$('#searchres').html(resstr)
 	}else{
@@ -33,7 +33,7 @@ layout: base
 
 <div id="new-lexeme">
 
-  <a href="https://www.wikidata.org/wiki/Special:NewLexeme?lemma=${ q }"><button type="button" class="btn btn-primary">Create new lexeme in Wikidata</button></a>
+  <a href="https://www.wikidata.org/wiki/Special:NewLexeme?lemma=${ q }"><button type="button" class="btn btn-primary">Create new lexeme</button></a>
 
 </div>
 

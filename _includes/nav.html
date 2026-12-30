@@ -1,5 +1,6 @@
 <div class="navbar sticky-top navbar-expand-lg navbar-dark bg-dark">
     <form class="form-inline" action="{{site.baseurl}}/search">
+        <input type="hidden" name="wikibase" id="wikibase-search-mode" value="wikidata">
 	<div class="input-group">
             <input type="text" class="form-control"
 		   name="q" id="searchterm" value="{{ query }}"
@@ -75,6 +76,8 @@
         
 	</ul>
     </div>
+<label for="wikibase-select" class="text-white mr-1 mb-0">Wikibase:</label>
+<select id="wikibase-select" class="custom-select custom-select-sm mr-3" style="width:auto"></select>
 <span style="color:white">UI Lang:&nbsp;</span><select id="displaylangselect" style="color:white;background-color:#212529;border:0px" onchange="selectdisplaylang()">
   <option value="AF">Afrikaans</option>
   <option value="SQ">Albanian</option>

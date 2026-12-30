@@ -1,7 +1,4 @@
-namespaces = [
-    "http://www.wikidata.org/entity/",
-    "http://www.wikidata.org/prop/direct/"
-];
+var namespaces = [];
 
 var fuzzySearch = false;
 var expandedGroups = {};
@@ -275,12 +272,7 @@ function toggleFuzzySearch() {
     fuzzySearch = !fuzzySearch;
 }
 
-function removeNameSpaces(str) {
-    for (ns in nemaspaces) {
-        str = str.replaceAll(ns, "");
-    }
-    return str;
-}
+function removeNameSpaces(str) { return PaleWikibase.stripEntity(str); }
 
 // http://stackoverflow.com/questions/1026069/
 function capitalizeFirstLetter(string) {
@@ -288,13 +280,8 @@ function capitalizeFirstLetter(string) {
 }
 
 function applyPropertyMapping(thequery, propertyMapping) {
-    for (key in propertyMapping) {
-        thequery = thequery.replace(
-            key,
-            propertyMapping[key]["replacement"]
-        );
-    }
-    return thequery;
+    const target = Object.assign({}, PaleWikibase.profile(), {propertyMap: propertyMapping});
+    return PaleWikibase.translate(thequery, target).query;
 }
 
 function detectCorrectParameter(url) {
@@ -570,15 +557,7 @@ function convertDataTableData(
                         (linkPrefixes[key] || "") +
                         addParamsToLink(
                             detectCorrectParameter(
-                                data[i][key]
-                                    .replace(
-                                        "http://www.wikidata.org/entity/",
-                                        ""
-                                    )
-                                    .replace(
-                                        "http://www.wikidata.org/prop/direct/",
-                                        ""
-                                    )
+                                PaleWikibase.stripEntity(data[i][key])
                             ),
                             key,
                             linkParams,
@@ -1187,6 +1166,7 @@ function postAjax(url, data) {
     return $.ajax({
         url: url,
         type: 'POST',
+        paleordiaPrepared: true,
         data: data,
         headers: {
             'Accept':
@@ -1365,111 +1345,10 @@ function sparqlToDataTable(
         });
     }
 
-    var usepropertyMapping = false;
-
-    if (usepropertyMapping) {
-
-        propertyMapping = {
-
-            "wdt:": {
-                "label": "Namespace",
-                "replacement": ""
-            },
-            "P2348": {
-                "label": "timeperiod",
-                "replacement": ""
-            },
-            "P11957": {
-                "label": "Gottstein code",
-                "replacement": ""
-            },
-            "P31": {
-                "label": "instance of",
-                "replacement": ""
-            },
-            "P18": {
-                "label": "image",
-                "replacement": ""
-            },
-            "P282": {
-                "label": "writing system",
-                "replacement": ""
-            },
-            "P180": {
-                "label": "depicts",
-                "replacement": ""
-            },
-            "P1343": {
-                "label": "described by source",
-                "replacement": ""
-            },
-            "P5323": {
-                "label": "attested in",
-                "replacement": ""
-            },
-            "P12436": {
-                "label": "phonetic value",
-                "replacement": ""
-            },
-            "P527": {
-                "label": "has parts",
-                "replacement": ""
-            },
-            "P7421": {
-                "label": "line",
-                "replacement": ""
-            },
-            "P304": {
-                "label": "page",
-                "replacement": ""
-            },
-            "P1810": {
-                "label": "subject named as",
-                "replacement": ""
-            },
-            "P854": {
-                "label": "reference URL",
-                "replacement": ""
-            },
-            "P478": {
-                "label": "volume",
-                "replacement": ""
-            },
-            "P5920": {
-                "label": "root",
-                "replacement": ""
-            },
-            "P5137": {
-                "label": "item for this sense",
-                "replacement": ""
-            },
-            "P9970": {
-                "label": "predicate for",
-                "replacement": ""
-            },
-            "P5972": {
-                "label": "translation",
-                "replacement": ""
-            }
-        };
-
-        sparql = applyPropertyMapping(
-            sparql,
-            propertyMapping
-        );
-    }
-
-    url = new URL(window.location.href);
-
-    var post_url =
-        "https://query-next.wikidata.org/sparql";
-
-    if (url.searchParams.has('noqlever')) {
-
-        var post_url =
-            "https://query.wikidata.org/sparql";
-    }
-
+    sparql = PaleWikibase.prepare(sparql, element);
+    const post_url = PaleWikibase.endpoint();
+    const editUrl = PaleWikibase.queryUI() + "#";
+    const editLabel = "Edit on " + PaleWikibase.profile().label + " Query Service";
     var post_data = {
         query: sparql,
         format: 'json'
@@ -1478,9 +1357,9 @@ function sparqlToDataTable(
     if (desc != "") {
 
         $(element).append(
-            '<caption><a href="https://query-next.wikidata.org/#' +
+            '<caption><a href="' + editUrl +
             encodeURIComponent(sparql) +
-            '" target="_blank">Edit on query.Wikidata.org</a>' +
+            '" target="_blank">' + editLabel + '</a>' +
             '<span style="float:right">' +
             '<button disabled class="btn btn-outline-dark btn-sm" id="infoButton" title="' +
             desc +
@@ -1490,9 +1369,9 @@ function sparqlToDataTable(
     } else {
 
         $(element).append(
-            '<caption><a href="https://query.wikidata.org/#' +
+            '<caption><a href="' + editUrl +
             encodeURIComponent(sparql) +
-            '" target="_blank">Edit on query.Wikidata.org</a></caption>'
+            '" target="_blank">' + editLabel + '</a></caption>'
         );
     }
 
@@ -1894,7 +1773,7 @@ function sparqlToDataTable(
             if (
                 row.stmt &&
                 String(row.stmt).indexOf(
-                    "http://www.wikidata.org/entity/statement/"
+                    PaleWikibase.profile().rdfBase + "entity/statement/"
                 ) === 0
             ) {
 
@@ -1924,10 +1803,7 @@ function sparqlToDataTable(
         }).join(" ");
 
         var referencesQuery =
-            referencesQueryTemplate.replace(
-                "{{STMTS}}",
-                valuesClause
-            );
+            PaleWikibase.prepare(referencesQueryTemplate.replaceAll("{{STMTS}}", valuesClause), element);
 
         postAjax(post_url, {
             query: referencesQuery,
@@ -2089,6 +1965,10 @@ function qToWembedderToDataTable(
     options = {}
 ) {
 
+    if (PaleWikibase.mode() !== "wikidata") {
+        $(element).before("Wembedder is only available in Wikidata mode.");
+        return;
+    }
     var wembedderUrl =
         "https://wembedder.toolforge.org/api/most-similar/" +
         q;
