@@ -21,7 +21,7 @@ PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 SELECT DISTINCT ?stmt ?source ?sourceUrl ?sourceLink
 WHERE {
 
-  # Retrieve references and aggregate external identifiers
+  # 1. Retrieve reference nodes and their identifiers
   {
     SELECT
       ?stmt
@@ -37,20 +37,32 @@ WHERE {
 
       ?stmt prov:wasDerivedFrom ?deriv .
 
+      # Mandatory lookup, restricted to reference nodes
+      ?deriv ?refPredicate ?refValue .
+
+      FILTER(
+        STRSTARTS(
+          STR(?refPredicate),
+          "http://www.wikidata.org/prop/reference/"
+        )
+      )
+
+      # Optional lookup of external ID property definitions
       OPTIONAL {
 
         ?idProperty
-          wikibase:propertyType wikibase:ExternalId ;
-          wikibase:reference ?idPredicate .
-
-        ?deriv ?idPredicate ?idValue .
+          wikibase:reference ?refPredicate ;
+          wikibase:propertyType wikibase:ExternalId .
 
         OPTIONAL {
           ?idProperty rdfs:label ?idPropertyLabel .
           FILTER(LANG(?idPropertyLabel) = "en")
         }
+      }
 
-        BIND(
+      BIND(
+        IF(
+          BOUND(?idProperty),
           CONCAT(
             COALESCE(
               STR(?idPropertyLabel),
@@ -60,17 +72,28 @@ WHERE {
               )
             ),
             ": ",
-            STR(?idValue)
-          )
-          AS ?identifierText
+            STR(?refValue)
+          ),
+          ""
         )
-      }
+        AS ?identifierText
+      )
     }
 
     GROUP BY ?stmt ?deriv
   }
 
-  # Reference source and its label
+  # Remove separators introduced by empty identifier values
+  BIND(
+    REPLACE(
+      COALESCE(?identifiers, ""),
+      "^; |; $",
+      ""
+    )
+    AS ?identifierLabel
+  )
+
+  # 2. Source and source label
   OPTIONAL {
     ?deriv pr:P248 ?source_ .
 
@@ -80,28 +103,34 @@ WHERE {
     }
   }
 
-  # Bibliographic information
+  # 3. Bibliographic information
   OPTIONAL { ?deriv pr:P478 ?refvol . }
   OPTIONAL { ?deriv pr:P1810 ?valuenum . }
   OPTIONAL { ?deriv pr:P7421 ?refline . }
   OPTIONAL { ?deriv pr:P304 ?refpage . }
   OPTIONAL { ?deriv pr:P3903 ?refcol . }
 
-  # Ensure identifiers are represented by a string
-  BIND(COALESCE(?identifiers, "") AS ?identifierLabel)
-
-  # Include references with a source or external identifiers
+  # Retain source-based and identifier-only references
   FILTER(
     BOUND(?source_) ||
     STRLEN(?identifierLabel) > 0
   )
 
-  # Internet Archive links
+  # 4. Internet Archive lookup
+  # Prevent an unrestricted lookup for identifier-only references
+  BIND(
+    COALESCE(?source_, <urn:no-reference-source>)
+    AS ?archiveSource
+  )
+
+  BIND(
+    COALESCE(STR(?refvol), "")
+    AS ?volumeKey
+  )
+
   OPTIONAL {
 
-    ?deriv pr:P248 ?source_ .
-
-    ?source_ p:P724 ?inetarchive_stat .
+    ?archiveSource p:P724 ?inetarchive_stat .
 
     ?inetarchive_stat ps:P724 ?inetarchive .
 
@@ -113,21 +142,13 @@ WHERE {
       ?inetarchive_stat pq:P478 ?inettvol .
     }
 
-    OPTIONAL {
-      ?deriv pr:P478 ?refvol .
-    }
-
     FILTER(
-      COALESCE(?inettvol, "") =
-      COALESCE(?refvol, "")
+      COALESCE(STR(?inettvol), "") = ?volumeKey
     )
   }
 
-  # Format bibliographic information
-  BIND(
-    COALESCE(STR(?valuenum), "")
-    AS ?thenum
-  )
+  # 5. Format bibliographic information
+  BIND(COALESCE(STR(?valuenum), "") AS ?thenum)
 
   BIND(
     COALESCE(CONCAT("v. ", STR(?refvol), " "), "")
@@ -154,7 +175,7 @@ WHERE {
     AS ?refnumber
   )
 
-  # Calculate Internet Archive page offset
+  # 6. Calculate Internet Archive page offset
   BIND(
     IF(
       BOUND(?offset),
@@ -167,7 +188,7 @@ WHERE {
     AS ?realpage
   )
 
-  # Generate Internet Archive link
+  # 7. Internet Archive link
   BIND(
     COALESCE(
       CONCAT(
@@ -187,7 +208,7 @@ WHERE {
     AS ?sourceLink
   )
 
-  # Generate reference label, including identifiers
+  # 8. Reference label including external identifiers
   BIND(
     CONCAT(
 
@@ -215,7 +236,7 @@ WHERE {
     AS ?source
   )
 
-  # Generate PaleOrdia reference list URL
+  # 9. PaleOrdia reference list URL
   BIND(
     IF(
       BOUND(?source_),
