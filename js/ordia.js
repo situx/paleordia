@@ -21,7 +21,7 @@ PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 SELECT DISTINCT ?stmt ?source ?sourceUrl ?sourceLink
 WHERE {
 
-  # 1. Retrieve reference nodes and their identifiers
+  # 1. Retrieve references and aggregate external identifiers
   {
     SELECT
       ?stmt
@@ -37,42 +37,51 @@ WHERE {
 
       ?stmt prov:wasDerivedFrom ?deriv .
 
-      # Mandatory lookup, restricted to reference nodes
-      ?deriv ?refPredicate ?refValue .
+      ?deriv ?predicate ?value .
 
       FILTER(
         STRSTARTS(
-          STR(?refPredicate),
+          STR(?predicate),
           "http://www.wikidata.org/prop/reference/"
         )
       )
 
-      # Optional lookup of external ID property definitions
+      # Construct the property URI directly
+      BIND(
+        IRI(
+          CONCAT(
+            "http://www.wikidata.org/entity/",
+            STRAFTER(
+              STR(?predicate),
+              "http://www.wikidata.org/prop/reference/"
+            )
+          )
+        )
+        AS ?property
+      )
+
+      # Retrieve property datatype
+      ?property wikibase:propertyType ?propertyType .
+
       OPTIONAL {
-
-        ?idProperty
-          wikibase:reference ?refPredicate ;
-          wikibase:propertyType wikibase:ExternalId .
-
-        OPTIONAL {
-          ?idProperty rdfs:label ?idPropertyLabel .
-          FILTER(LANG(?idPropertyLabel) = "en")
-        }
+        ?property rdfs:label ?propertyLabel .
+        FILTER(LANG(?propertyLabel) = "en")
       }
 
+      # Include only external identifiers
       BIND(
         IF(
-          BOUND(?idProperty),
+          ?propertyType = wikibase:ExternalId,
           CONCAT(
             COALESCE(
-              STR(?idPropertyLabel),
+              STR(?propertyLabel),
               STRAFTER(
-                STR(?idProperty),
+                STR(?property),
                 "http://www.wikidata.org/entity/"
               )
             ),
             ": ",
-            STR(?refValue)
+            STR(?value)
           ),
           ""
         )
@@ -83,7 +92,6 @@ WHERE {
     GROUP BY ?stmt ?deriv
   }
 
-  # Remove separators introduced by empty identifier values
   BIND(
     REPLACE(
       COALESCE(?identifiers, ""),
@@ -110,14 +118,13 @@ WHERE {
   OPTIONAL { ?deriv pr:P304 ?refpage . }
   OPTIONAL { ?deriv pr:P3903 ?refcol . }
 
-  # Retain source-based and identifier-only references
+  # Include identifier-only references
   FILTER(
     BOUND(?source_) ||
     STRLEN(?identifierLabel) > 0
   )
 
   # 4. Internet Archive lookup
-  # Prevent an unrestricted lookup for identifier-only references
   BIND(
     COALESCE(?source_, <urn:no-reference-source>)
     AS ?archiveSource
@@ -148,7 +155,10 @@ WHERE {
   }
 
   # 5. Format bibliographic information
-  BIND(COALESCE(STR(?valuenum), "") AS ?thenum)
+  BIND(
+    COALESCE(STR(?valuenum), "")
+    AS ?thenum
+  )
 
   BIND(
     COALESCE(CONCAT("v. ", STR(?refvol), " "), "")
@@ -188,7 +198,7 @@ WHERE {
     AS ?realpage
   )
 
-  # 7. Internet Archive link
+  # 7. Generate Internet Archive link
   BIND(
     COALESCE(
       CONCAT(
@@ -208,7 +218,7 @@ WHERE {
     AS ?sourceLink
   )
 
-  # 8. Reference label including external identifiers
+  # 8. Generate complete reference label
   BIND(
     CONCAT(
 
@@ -236,7 +246,7 @@ WHERE {
     AS ?source
   )
 
-  # 9. PaleOrdia reference list URL
+  # 9. Generate PaleOrdia reference list URL
   BIND(
     IF(
       BOUND(?source_),
