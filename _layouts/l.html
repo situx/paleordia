@@ -4,33 +4,41 @@ layout: base
 
 <script type="text/javascript">
  lexemeSparql = `
-
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 PREFIX dct: <http://purl.org/dc/terms/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+PREFIX prov: <http://www.w3.org/ns/prov#>
 
-PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-SELECT ?description ?value ?valueLabel ?stmt ?sourceUrl ?source ?sourceLink WHERE {
+SELECT
+  ?description
+  ?value
+  ?valueLabel
+  ?stmt
+  ?sourceUrl
+  ?source
+  ?sourceLink
+WHERE {
 
   # 1. Ordinary properties
   {
     VALUES (?claim ?ps ?description ?ord) {
-      (dct:language              dct:language              "Language"                   1)
-      (p:P7481                   ps:P7481                  "Dialect"                    2)
-      (wikibase:lexicalCategory  wikibase:lexicalCategory  "Lexical category"           3)
-      (p:P31                     ps:P31                    "Instance of"                4)
-      (p:P5187                   ps:P5187                  "Word stem"                  5)
-      (p:P5185                   ps:P5185                  "Grammatical gender"         8)
-      (p:P5186                   ps:P5186                  "Conjugation class"          9)
-      (p:P1552                   ps:P1552                  "Characterized by"          11)
-      (p:P9295                   ps:P9295                  "Transitivity"              15)
-      (p:P2348                   ps:P2348                  "Time Period"               16)
-      (p:P5831                   ps:P5831                  "Usage example"             19)
+      (dct:language              dct:language              "Language"                    1)
+      (p:P7481                   ps:P7481                  "Dialect"                     2)
+      (wikibase:lexicalCategory  wikibase:lexicalCategory  "Lexical category"            3)
+      (p:P31                     ps:P31                    "Instance of"                 4)
+      (p:P5187                   ps:P5187                  "Word stem"                   5)
+      (p:P5185                   ps:P5185                  "Grammatical gender"          8)
+      (p:P5186                   ps:P5186                  "Conjugation class"           9)
+      (p:P1552                   ps:P1552                  "Characterized by"           11)
+      (p:P9295                   ps:P9295                  "Transitivity"               15)
+      (p:P2348                   ps:P2348                  "Time Period"                16)
+      (p:P5831                   ps:P5831                  "Usage example"              19)
     }
 
     {
@@ -40,8 +48,15 @@ SELECT ?description ?value ?valueLabel ?stmt ?sourceUrl ?source ?sourceLink WHER
     UNION
     {
       wd:${ l } ?claim ?val .
+
       BIND(?val AS ?stmt)
-      FILTER(?claim IN (dct:language, wikibase:lexicalCategory))
+
+      FILTER(
+        ?claim IN (
+          dct:language,
+          wikibase:lexicalCategory
+        )
+      )
     }
 
     BIND(?val AS ?value)
@@ -58,7 +73,11 @@ SELECT ?description ?value ?valueLabel ?stmt ?sourceUrl ?source ?sourceLink WHER
   UNION
   {
     {
-      SELECT (GROUP_CONCAT(?lem; separator=" / ") AS ?joinedLemma)
+      SELECT
+        (GROUP_CONCAT(
+          ?lem;
+          separator=" / "
+        ) AS ?joinedLemma)
       WHERE {
         wd:${ l } wikibase:lemma ?lem .
       }
@@ -75,7 +94,12 @@ SELECT ?description ?value ?valueLabel ?stmt ?sourceUrl ?source ?sourceLink WHER
   UNION
   {
     {
-      SELECT ?val (GROUP_CONCAT(?lem; separator=" / ") AS ?joined)
+      SELECT
+        ?val
+        (GROUP_CONCAT(
+          ?lem;
+          separator=" / "
+        ) AS ?joined)
       WHERE {
         ?val wikibase:lemma ?lem .
       }
@@ -83,13 +107,13 @@ SELECT ?description ?value ?valueLabel ?stmt ?sourceUrl ?source ?sourceLink WHER
     }
 
     VALUES (?claim ?ps ?description ?ord) {
-	  (p:P144   ps:P144   "Based on"             6)
-      (p:P5920  ps:P5920  "Root"                 7)
-      (p:P5401  ps:P5401  "Auxiliary verb"       10)
-      (p:P5191  ps:P5191  "Derived from lexeme"  12)
-	  (p:P15062  ps:P15062  "Derived from language"  13)
-      (p:P5402  ps:P5402  "Homographs"           14)
-      (p:P5238  ps:P5238  "Compound"             17)
+      (p:P144    ps:P144    "Based on"                 6)
+      (p:P5920   ps:P5920   "Root"                     7)
+      (p:P5401   ps:P5401   "Auxiliary verb"          10)
+      (p:P5191   ps:P5191   "Derived from lexeme"     12)
+      (p:P15062  ps:P15062  "Derived from language"   13)
+      (p:P5402   ps:P5402   "Homographs"              14)
+      (p:P5238   ps:P5238   "Compound"                17)
     }
 
     wd:${ l } ?claim ?stmt .
@@ -105,7 +129,12 @@ SELECT ?description ?value ?valueLabel ?stmt ?sourceUrl ?source ?sourceLink WHER
   UNION
   {
     {
-      SELECT ?other (GROUP_CONCAT(?lem; separator=" / ") AS ?joined)
+      SELECT
+        ?other
+        (GROUP_CONCAT(
+          ?lem;
+          separator=" / "
+        ) AS ?joined)
       WHERE {
         ?other p:P5191/ps:P5191 wd:${ l } .
         ?other wikibase:lemma ?lem .
@@ -130,47 +159,155 @@ SELECT ?description ?value ?valueLabel ?stmt ?sourceUrl ?source ?sourceLink WHER
     BIND(?source_ AS ?value)
     BIND(18 AS ?ord)
 
+    # 5.1. External identifiers from qualifiers and references
+    OPTIONAL {
+      {
+        SELECT
+          ?stmt
+          (GROUP_CONCAT(
+            DISTINCT ?identifierText;
+            separator="; "
+          ) AS ?identifiers)
+        WHERE {
+          wd:${ l } p:P1343 ?stmt .
+
+          # Retrieve the statement itself and its references
+          ?stmt prov:wasDerivedFrom? ?idNode .
+          ?idNode ?idPredicate ?idValue .
+
+          # Restrict to qualifier and reference predicates
+          FILTER(
+            STRSTARTS(
+              STR(?idPredicate),
+              "http://www.wikidata.org/prop/qualifier/"
+            )
+            ||
+            STRSTARTS(
+              STR(?idPredicate),
+              "http://www.wikidata.org/prop/reference/"
+            )
+          )
+
+          # Construct the property entity URI directly
+          BIND(
+            IRI(
+              CONCAT(
+                "http://www.wikidata.org/entity/",
+                REPLACE(STR(?idPredicate), "^.*/", "")
+              )
+            )
+            AS ?idProperty
+          )
+
+          # Only external identifier properties
+          ?idProperty
+            wikibase:propertyType wikibase:ExternalId .
+
+          # English property label
+          OPTIONAL {
+            ?idProperty rdfs:label ?idPropertyLabel .
+            FILTER(LANG(?idPropertyLabel) = "en")
+          }
+
+          # Format identifier
+          BIND(
+            CONCAT(
+              COALESCE(
+                STR(?idPropertyLabel),
+                STRAFTER(
+                  STR(?idProperty),
+                  "http://www.wikidata.org/entity/"
+                )
+              ),
+              ": ",
+              STR(?idValue)
+            )
+            AS ?identifierText
+          )
+        }
+        GROUP BY ?stmt
+      }
+    }
+
+    # 5.2. Bibliographic qualifiers
     OPTIONAL { ?stmt pq:P478 ?refvol . }
-
-  
-
     OPTIONAL { ?stmt pq:P1810 ?valuenum . }
     OPTIONAL { ?stmt pq:P7421 ?refline . }
-    OPTIONAL { ?stmt pq:P304  ?refpage . }
+    OPTIONAL { ?stmt pq:P304 ?refpage . }
     OPTIONAL { ?stmt pq:P3903 ?refcol . }
 
+    # 5.3. Internet Archive information
+    OPTIONAL {
+      ?source_ p:P724 ?inetarchive_stat .
+      ?inetarchive_stat ps:P724 ?inetarchive .
 
-OPTIONAL{?source_ p:P724 ?inetarchive_stat . 
-?inetarchive_stat ps:P724 ?inetarchive . 
-OPTIONAL{?inetarchive_stat pq:P8330 ?offset .} 
-OPTIONAL{?inetarchive_stat pq:P478 ?inettvol . }}
-	BIND(COALESCE(?inettvol, "") As ?inetvol)
-	BIND(COALESCE(?refvol, "") As ?refvoll)
-FILTER(?inetvol=?refvoll)
+      OPTIONAL {
+        ?inetarchive_stat pq:P8330 ?offset .
+      }
+
+      OPTIONAL {
+        ?inetarchive_stat pq:P478 ?inettvol .
+      }
+    }
+
+    # Match the referenced volume
+    BIND(COALESCE(?inettvol, "") AS ?inetvol)
+    BIND(COALESCE(?refvol, "") AS ?refvoll)
+
+    FILTER(?inetvol = ?refvoll)
+
+    # 5.4. Source label
     OPTIONAL {
       ?source_ rdfs:label ?titlee .
       FILTER(LANG(?titlee) = "en")
     }
 
-    BIND(COALESCE(?valuenum, "") AS ?thenum)
-
-    BIND(COALESCE(CONCAT("v. ", STR(?refvol), " "), "") AS ?thevol)
-    BIND(COALESCE(CONCAT("p. ", STR(?refpage)), "") AS ?thepage)
-    BIND(COALESCE(CONCAT(" c. ", STR(?refcol)), "") AS ?thecol)
-    BIND(COALESCE(CONCAT(" l. ", STR(?refline)), "") AS ?theline)
+    # 5.5. Format bibliographic information
+    BIND(
+      COALESCE(?valuenum, "")
+      AS ?thenum
+    )
 
     BIND(
-      CONCAT(?thevol, ?thepage, ?thecol, ?theline)
+      COALESCE(CONCAT("v. ", STR(?refvol), " "), "")
+      AS ?thevol
+    )
+
+    BIND(
+      COALESCE(CONCAT("p. ", STR(?refpage)), "")
+      AS ?thepage
+    )
+
+    BIND(
+      COALESCE(CONCAT(" c. ", STR(?refcol)), "")
+      AS ?thecol
+    )
+
+    BIND(
+      COALESCE(CONCAT(" l. ", STR(?refline)), "")
+      AS ?theline
+    )
+
+    BIND(
+      CONCAT(
+        ?thevol,
+        ?thepage,
+        ?thecol,
+        ?theline
+      )
       AS ?refnumber
     )
 
-    # Calculate Internet Archive page number
+    # 5.6. Calculate Internet Archive page number
     BIND(
       IF(
         BOUND(?refpage),
         IF(
           BOUND(?offset),
-          STR(xsd:integer(?refpage) + xsd:integer(?offset)),
+          STR(
+            xsd:integer(?refpage) +
+            xsd:integer(?offset)
+          ),
           STR(?refpage)
         ),
         ""
@@ -178,7 +315,7 @@ FILTER(?inetvol=?refvoll)
       AS ?realpage
     )
 
-    # Build target URL (Internet Archive preferred)
+    # 5.7. Build target URL (Internet Archive preferred)
     BIND(
       IF(
         BOUND(?inetarchive),
@@ -187,7 +324,11 @@ FILTER(?inetvol=?refvoll)
           STR(?inetarchive),
           IF(
             STRLEN(?realpage) > 0,
-            CONCAT("/page/n", ?realpage, "/mode/1up?view=theater"),
+            CONCAT(
+              "/page/n",
+              ?realpage,
+              "/mode/1up?view=theater"
+            ),
             ""
           )
         ),
@@ -202,9 +343,10 @@ FILTER(?inetvol=?refvoll)
       AS ?sourceLink
     )
 
-    # Final label with external link
+    # 5.8. Final label with bibliographic details and identifiers
     BIND(
       CONCAT(
+
         COALESCE(
           ?titlee,
           STRAFTER(
@@ -212,23 +354,35 @@ FILTER(?inetvol=?refvoll)
             "http://www.wikidata.org/entity/"
           )
         ),
+
         IF(
           STRLEN(?refnumber) > 0,
           CONCAT(" [", ?refnumber, "]"),
           ""
         ),
-		IF(
+
+        IF(
           STRLEN(?thenum) > 0,
-		  CONCAT(' "',?thenum,'" '),
-		  ""
-		)
+          CONCAT(' "', ?thenum, '" '),
+          ""
+        ),
+
+        IF(
+          BOUND(?identifiers),
+          CONCAT(" [", ?identifiers, "]"),
+          ""
+        )
+
       )
       AS ?valueLabel
     )
-      BIND("" AS ?source)
-      BIND(?value AS ?sourceUrl)
+
+    # 5.9. Preserve iframe integration
+    BIND("" AS ?source)
+    BIND(?value AS ?sourceUrl)
   }
 }
+
 ORDER BY ?ord ?description ?valueLabel
 `
 
