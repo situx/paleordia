@@ -8,60 +8,227 @@ var expandedGroups = {};
 // Default reference query (used when referencesQueryParam === true)
 // ------------------------------------------------------------------
 var DEFAULT_REFERENCES_QUERY = `
-SELECT ?stmt ?source ?sourceUrl ?sourceLink WHERE {
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+PREFIX pr: <http://www.wikidata.org/prop/reference/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT DISTINCT ?stmt ?source ?sourceUrl ?sourceLink
+WHERE {
+
   VALUES ?stmt { {{STMTS}} }
 
-?stmt prov:wasDerivedFrom ?deriv .
-  ?deriv pr:P248 ?source_ .
+  ?stmt prov:wasDerivedFrom ?deriv .
 
-  OPTIONAL { ?deriv pr:P478  ?refvol . }
-  OPTIONAL { ?deriv pr:P1810 ?valuenum . }
-  OPTIONAL { ?deriv pr:P7421 ?refline . }
-  OPTIONAL { ?deriv pr:P304  ?refpage . }
-  OPTIONAL { ?deriv pq:P3903 ?refcol . }
-
-OPTIONAL{?source_ p:P724 ?inetarchive_stat . 
-?inetarchive_stat ps:P724 ?inetarchive . 
-OPTIONAL{?inetarchive_stat pq:P8330 ?offset .} 
-OPTIONAL{?inetarchive_stat pq:P478 ?inettvol . }}
-	BIND(COALESCE(?inettvol, "") As ?inetvol)
-	BIND(COALESCE(?refvol, "") As ?refvoll)
-FILTER(?inetvol=?refvoll)
-
+  # Reference source and its label
   OPTIONAL {
-    ?source_ rdfs:label ?titlee .
-    FILTER(LANG(?titlee) = "en")
+    ?deriv pr:P248 ?source_ .
+
+    OPTIONAL {
+      ?source_ rdfs:label ?titlee .
+      FILTER(LANG(?titlee) = "en")
+    }
   }
 
-  BIND(COALESCE(?valuenum, "") AS ?thenum)
-  BIND(COALESCE(CONCAT("v. ", ?refvol, " "), "") AS ?thevol)
-  BIND(COALESCE(CONCAT("p. ", ?refpage), "") AS ?thepage)
-  BIND(COALESCE(CONCAT(" c. ", ?refcol), "") AS ?thecol)
-  BIND(COALESCE(CONCAT(" l. ", ?refline), "") AS ?theline)
-  BIND(CONCAT(?thevol, ?thepage, ?thecol, ?theline) AS ?refnumber)
+  # Bibliographic information
+  OPTIONAL { ?deriv pr:P478 ?refvol . }
+  OPTIONAL { ?deriv pr:P1810 ?valuenum . }
+  OPTIONAL { ?deriv pr:P7421 ?refline . }
+  OPTIONAL { ?deriv pr:P304 ?refpage . }
+  OPTIONAL { ?deriv pr:P3903 ?refcol . }
 
-  BIND(IF(BOUND(?offset),
-          COALESCE(xsd:integer(?refpage) +  xsd:integer(?offset), ?refpage),
-          ?refpage) AS ?realpage)
+  # Dynamically retrieve external identifiers
+  OPTIONAL {
+    {
+      SELECT
+        ?stmt
+        ?deriv
+        (GROUP_CONCAT(
+          DISTINCT ?identifierText;
+          separator="; "
+        ) AS ?identifiers)
 
-  BIND(COALESCE(
-         CONCAT("https://archive.org/details/", ?inetarchive,
-                COALESCE(CONCAT("/page/n", STR(?realpage), "/mode/1up?view=theater"), "")),
-         "") AS ?sourceLink)
+      WHERE {
 
-  BIND(COALESCE(CONCAT(?titlee, " [", ?refnumber, "] ",
-	IF(
-	  STRLEN(?thenum) > 0,
-	  CONCAT(' "',?thenum,'" '),
-	  ""
-))
-  , "Ref.") AS ?source)
+        VALUES ?stmt { {{STMTS}} }
 
-  BIND(CONCAT("../reflistlang?l=",
-              "&qLabel=", COALESCE(STR(?titlee), ""),
-              "&highlight=", STR(?refnumber),
-              "&displaylang=en&q=",
-              COALESCE(SUBSTR(STR(?source_), 32), "")) AS ?sourceUrl)
+        ?stmt prov:wasDerivedFrom ?deriv .
+
+        ?idProperty
+          wikibase:propertyType wikibase:ExternalId ;
+          wikibase:reference ?idPredicate .
+
+        ?deriv ?idPredicate ?idValue .
+
+        OPTIONAL {
+          ?idProperty rdfs:label ?idPropertyLabel .
+          FILTER(LANG(?idPropertyLabel) = "en")
+        }
+
+        BIND(
+          CONCAT(
+            COALESCE(
+              STR(?idPropertyLabel),
+              STRAFTER(
+                STR(?idProperty),
+                "http://www.wikidata.org/entity/"
+              )
+            ),
+            ": ",
+            STR(?idValue)
+          )
+          AS ?identifierText
+        )
+      }
+
+      GROUP BY ?stmt ?deriv
+    }
+  }
+
+  # Include references with a source or an external ID
+  FILTER(BOUND(?source_) || BOUND(?identifiers))
+
+  # Internet Archive links
+  OPTIONAL {
+
+    ?deriv pr:P248 ?source_ .
+
+    ?source_ p:P724 ?inetarchive_stat .
+
+    ?inetarchive_stat ps:P724 ?inetarchive .
+
+    OPTIONAL {
+      ?inetarchive_stat pq:P8330 ?offset .
+    }
+
+    OPTIONAL {
+      ?inetarchive_stat pq:P478 ?inettvol .
+    }
+
+    OPTIONAL {
+      ?deriv pr:P478 ?refvol .
+    }
+
+    FILTER(
+      COALESCE(?inettvol, "") =
+      COALESCE(?refvol, "")
+    )
+  }
+
+  # Format bibliographic information
+  BIND(COALESCE(STR(?valuenum), "") AS ?thenum)
+
+  BIND(
+    COALESCE(CONCAT("v. ", STR(?refvol), " "), "")
+    AS ?thevol
+  )
+
+  BIND(
+    COALESCE(CONCAT("p. ", STR(?refpage)), "")
+    AS ?thepage
+  )
+
+  BIND(
+    COALESCE(CONCAT(" c. ", STR(?refcol)), "")
+    AS ?thecol
+  )
+
+  BIND(
+    COALESCE(CONCAT(" l. ", STR(?refline)), "")
+    AS ?theline
+  )
+
+  BIND(
+    CONCAT(?thevol, ?thepage, ?thecol, ?theline)
+    AS ?refnumber
+  )
+
+  # Calculate Internet Archive page offset
+  BIND(
+    IF(
+      BOUND(?offset),
+      COALESCE(
+        xsd:integer(?refpage) + xsd:integer(?offset),
+        ?refpage
+      ),
+      ?refpage
+    )
+    AS ?realpage
+  )
+
+  # Generate Internet Archive link
+  BIND(
+    COALESCE(
+      CONCAT(
+        "https://archive.org/details/",
+        STR(?inetarchive),
+        COALESCE(
+          CONCAT(
+            "/page/n",
+            STR(?realpage),
+            "/mode/1up?view=theater"
+          ),
+          ""
+        )
+      ),
+      ""
+    )
+    AS ?sourceLink
+  )
+
+  # Generate reference label, including identifiers
+  BIND(
+    CONCAT(
+
+      COALESCE(STR(?titlee), "Ref."),
+
+      IF(
+        STRLEN(?refnumber) > 0,
+        CONCAT(" [", ?refnumber, "]"),
+        ""
+      ),
+
+      IF(
+        STRLEN(?thenum) > 0,
+        CONCAT(' "', ?thenum, '"'),
+        ""
+      ),
+
+      IF(
+        BOUND(?identifiers),
+        CONCAT(" [", ?identifiers, "]"),
+        ""
+      )
+
+    )
+    AS ?source
+  )
+
+  # Generate PaleOrdia reference list URL
+  BIND(
+    IF(
+      BOUND(?source_),
+      CONCAT(
+        "../reflistlang?l=",
+        "&qLabel=",
+        ENCODE_FOR_URI(COALESCE(STR(?titlee), "")),
+        "&highlight=",
+        ENCODE_FOR_URI(STR(?refnumber)),
+        "&displaylang=en&q=",
+        STRAFTER(
+          STR(?source_),
+          "http://www.wikidata.org/entity/"
+        )
+      ),
+      ""
+    )
+    AS ?sourceUrl
+  )
 }
 `;
 
