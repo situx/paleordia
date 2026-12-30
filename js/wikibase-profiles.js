@@ -3,6 +3,8 @@
 window.PALEORDIA_WIKIBASES = {
   "wikidata": {
     "label": "Wikidata",
+    "engine": "qlever",
+    "legacyEngine": "blazegraph",
     "rdfBase": "http://www.wikidata.org/",
     "siteBase": "https://www.wikidata.org/",
     "api": "https://www.wikidata.org/w/api.php",
@@ -17,6 +19,7 @@ window.PALEORDIA_WIKIBASES = {
   },
   "factgrid": {
     "label": "FactGrid",
+    "engine": "blazegraph",
     "rdfBase": "https://database.factgrid.de/",
     "siteBase": "https://database.factgrid.de/",
     "api": "https://database.factgrid.de/w/api.php",

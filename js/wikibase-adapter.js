@@ -38,6 +38,31 @@
         const p = profile();
         return (legacy || params().has("noqlever")) && p.legacyEndpoint || p.endpoint;
     }
+    // Select the engine associated with the actual endpoint, including noqlever.
+    function engine(legacy = false) {
+        const p = profile();
+        if ((legacy || params().has("noqlever")) && p.legacyEndpoint) {
+            return p.legacyEngine || p.engine;
+        }
+        return p.engine;
+    }
+    // Existing string queries are accepted unchanged. Variants are entirely optional.
+    function selectQuery(queries, legacy = false) {
+        if (typeof queries === "string") return queries;
+        if (!queries || typeof queries !== "object") {
+            throw new TypeError("Expected a SPARQL string or query variants object");
+        }
+        for (const key of [mode(), engine(legacy), "default"]) {
+            if (key && own(queries, key) && queries[key] != null) {
+                if (typeof queries[key] !== "string" || !queries[key].trim()) {
+                    throw new TypeError("Invalid SPARQL query variant: " + key);
+                }
+                return queries[key];
+            }
+        }
+        throw new Error("No SPARQL query variant for " + mode() +
+            " (" + (engine(legacy) || "unknown engine") + "); provide a default query");
+    }
     function queryUI(legacy) {
         const p = profile();
         return (legacy || params().has("noqlever")) && p.legacyQueryUI || p.queryUI;
@@ -251,5 +276,5 @@
         return true;
     }
     if (root.$ && root.$.ajaxPrefilter) root.$.ajaxPrefilter(adaptLegacyRequest);
-    root.PaleWikibase={profiles,mode,profile,endpoint,queryUI,translate,prepare,nativeId,stripEntity,post,setup,withMode,warn,adaptLegacyRequest};
+    root.PaleWikibase={profiles,mode,profile,endpoint,engine,selectQuery,queryUI,translate,prepare,nativeId,stripEntity,post,setup,withMode,warn,adaptLegacyRequest};
 })(typeof window==="undefined"?globalThis:window);
