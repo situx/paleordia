@@ -21,43 +21,23 @@ PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 SELECT DISTINCT ?stmt ?source ?sourceUrl ?sourceLink
 WHERE {
 
-  VALUES ?stmt { {{STMTS}} }
+  # Retrieve references and aggregate external identifiers
+  {
+    SELECT
+      ?stmt
+      ?deriv
+      (GROUP_CONCAT(
+        DISTINCT ?identifierText;
+        separator="; "
+      ) AS ?identifiers)
 
-  ?stmt prov:wasDerivedFrom ?deriv .
+    WHERE {
 
-  # Reference source and its label
-  OPTIONAL {
-    ?deriv pr:P248 ?source_ .
+      VALUES ?stmt { {{STMTS}} }
 
-    OPTIONAL {
-      ?source_ rdfs:label ?titlee .
-      FILTER(LANG(?titlee) = "en")
-    }
-  }
+      ?stmt prov:wasDerivedFrom ?deriv .
 
-  # Bibliographic information
-  OPTIONAL { ?deriv pr:P478 ?refvol . }
-  OPTIONAL { ?deriv pr:P1810 ?valuenum . }
-  OPTIONAL { ?deriv pr:P7421 ?refline . }
-  OPTIONAL { ?deriv pr:P304 ?refpage . }
-  OPTIONAL { ?deriv pr:P3903 ?refcol . }
-
-  # Dynamically retrieve external identifiers
-  OPTIONAL {
-    {
-      SELECT
-        ?stmt
-        ?deriv
-        (GROUP_CONCAT(
-          DISTINCT ?identifierText;
-          separator="; "
-        ) AS ?identifiers)
-
-      WHERE {
-
-        VALUES ?stmt { {{STMTS}} }
-
-        ?stmt prov:wasDerivedFrom ?deriv .
+      OPTIONAL {
 
         ?idProperty
           wikibase:propertyType wikibase:ExternalId ;
@@ -85,13 +65,36 @@ WHERE {
           AS ?identifierText
         )
       }
+    }
 
-      GROUP BY ?stmt ?deriv
+    GROUP BY ?stmt ?deriv
+  }
+
+  # Reference source and its label
+  OPTIONAL {
+    ?deriv pr:P248 ?source_ .
+
+    OPTIONAL {
+      ?source_ rdfs:label ?titlee .
+      FILTER(LANG(?titlee) = "en")
     }
   }
 
-  # Include references with a source or an external ID
-  FILTER(BOUND(?source_) || BOUND(?identifiers))
+  # Bibliographic information
+  OPTIONAL { ?deriv pr:P478 ?refvol . }
+  OPTIONAL { ?deriv pr:P1810 ?valuenum . }
+  OPTIONAL { ?deriv pr:P7421 ?refline . }
+  OPTIONAL { ?deriv pr:P304 ?refpage . }
+  OPTIONAL { ?deriv pr:P3903 ?refcol . }
+
+  # Ensure identifiers are represented by a string
+  BIND(COALESCE(?identifiers, "") AS ?identifierLabel)
+
+  # Include references with a source or external identifiers
+  FILTER(
+    BOUND(?source_) ||
+    STRLEN(?identifierLabel) > 0
+  )
 
   # Internet Archive links
   OPTIONAL {
@@ -121,7 +124,10 @@ WHERE {
   }
 
   # Format bibliographic information
-  BIND(COALESCE(STR(?valuenum), "") AS ?thenum)
+  BIND(
+    COALESCE(STR(?valuenum), "")
+    AS ?thenum
+  )
 
   BIND(
     COALESCE(CONCAT("v. ", STR(?refvol), " "), "")
@@ -200,8 +206,8 @@ WHERE {
       ),
 
       IF(
-        BOUND(?identifiers),
-        CONCAT(" [", ?identifiers, "]"),
+        STRLEN(?identifierLabel) > 0,
+        CONCAT(" [", ?identifierLabel, "]"),
         ""
       )
 
