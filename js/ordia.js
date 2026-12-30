@@ -1,7 +1,7 @@
 namespaces=[
 	"http://www.wikidata.org/entity/",
 	"http://www.wikidata.org/prop/direct/"
-]
+] 
 var fuzzySearch=false;
 var expandedGroups = {};
 // ------------------------------------------------------------------
