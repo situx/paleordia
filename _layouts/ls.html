@@ -58,15 +58,16 @@ SELECT ?description ?value ?valueLabel ?stmt WHERE {
   # ------------------------------------------------------------------
   UNION
   {
-    VALUES (?prop ?description ?ord) {
-      (wdt:P5137 "Concept (item for this sense)" 3)
-      (wdt:P9970 "Concept (predicate for)"       3)
+    VALUES (?claim ?ps ?description ?ord) {
+      (p:P5137 ps:P5137 "Concept (item for this sense)" 3)
+      (p:P9970 ps:P9970 "Concept (predicate for)"       3)
     }
-    wd:${ l }-${ s } ?prop ?val .
+    wd:${ l }-${ s } ?claim ?stmt .
+    ?stmt a wikibase:BestRank ;
+          ?ps ?val .
     BIND(?val AS ?value)
     OPTIONAL { ?val rdfs:label ?lab . FILTER(LANG(?lab) = "en") }
     BIND(COALESCE(?lab, STR(?val)) AS ?valueLabel)
-    BIND(BNODE() AS ?stmt)
   }
 
   # ------------------------------------------------------------------
@@ -217,6 +218,11 @@ ORDER BY ?languageLabel
 </script>
 
 <div class="ls-entity">
+<dialog id="iframedialog" style="width:80%;height:80%">
+<div style="display:flex"><a id="iframenewtab" href="" target="_blank"><button class="btn btn-outline-dark btn-sm">Open in new tab</button></a><span>&nbsp;</span><h4 id="iframeheader"></h4></div><button id="closebutton" class="btn btn-outline-dark btn-sm" onclick="document.getElementById('iframedialog').close()" style="float: right;">x</button>
+<iframe id="theiframe" style="width:98%;height:98%"></iframe>
+
+</dialog>
   <h1>Sense: ${ l }-${ s }</h1>
 
   <p>
