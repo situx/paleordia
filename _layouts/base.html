@@ -65,9 +65,13 @@ title: PaleOrdia
 			justloaded=false
 		}
 	}
-	$( document ).ready(function() {
-    $('#displaylangselect').val(displaylang.toUpperCase()).change();
-	});
+
+	(document).ready(function() {
+    $('#displaylangselect')
+        .val(displaylang.toUpperCase()).change();
+
+    PaleWikibase.setup("{{site.baseurl}}");
+});
 	</script>
 	<div class="container">
     {% comment %}Mark native query IDs and defer graph URLs in one shared layout. Do not edit individual SPARQL templates.{% endcomment %}
@@ -140,7 +144,6 @@ title: PaleOrdia
 		document.body.innerHTML = document.body.innerHTML.replaceAll('${ defaultlang }', defaultlang);
 	}
 	</script>
-<script>$(function () { PaleWikibase.setup("{{site.baseurl}}"); });</script>
 </html>
 
 
