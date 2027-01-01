@@ -4,6 +4,9 @@ layout: base
 
 <script type="text/javascript">
 lexemesSparql =`
+# tool: ordia
+# List lexemes with forms, combinations and senses
+
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX dct: <http://purl.org/dc/terms/>
@@ -13,6 +16,7 @@ PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 
 SELECT
@@ -22,13 +26,14 @@ SELECT
   ?lexcatLabel
   (COALESCE(?representationsRaw, "") AS ?representations)
   (COALESCE(?combinationsRaw, "") AS ?combinations)
-  (COALESCE(?combinationsLabelRaw, "") AS ?combinationsLabel)
-  (COALESCE(?senseRaw, "") AS ?sense)
-  (COALESCE(?senseLabelRaw, "") AS ?senseLabel)
+  (COALESCE(?sensesRaw, "") AS ?sense)
 
 WHERE {
 
+  # ==================================================
   # 1. Lexemes and aggregated lemmas
+  # ==================================================
+
   {
     SELECT
       ?lexeme
@@ -49,7 +54,10 @@ WHERE {
   ?lexcat rdfs:label ?lexcatLabel .
   FILTER(LANG(?lexcatLabel) = "en")
 
+  # ==================================================
   # 2. Aggregated form representations
+  # ==================================================
+
   OPTIONAL {
     {
       SELECT
@@ -59,7 +67,7 @@ WHERE {
           separator=" / "
         ) AS ?representationsRaw)
       WHERE {
-        ?lexeme dct:language wd:Q36790 ;
+        ?lexeme dct:language wd:${ q } ;
                 ontolex:lexicalForm /
                 ontolex:representation ?rep .
       }
@@ -67,103 +75,437 @@ WHERE {
     }
   }
 
-  # 3. Aggregated compound components
+  # ==================================================
+  # 3. Compound components
+  # ==================================================
+
   OPTIONAL {
     {
-      SELECT
-        ?lexeme
+      SELECT ?lexeme
         (GROUP_CONCAT(
-          DISTINCT ?combsenseval;
+          ?componentLink;
           separator=" + "
         ) AS ?combinationsRaw)
-        (GROUP_CONCAT(
-          DISTINCT ?combsensedef;
-          separator=" + "
-        ) AS ?combinationsLabelRaw)
-
       WHERE {
-        ?lexeme dct:language wd:Q36790 ;
-                p:P5238 ?comb .
+        {
+          SELECT
+            ?lexeme
+            ?comb
+            ?component
+            ?combsense
+            (SAMPLE(?componentLemmaRaw) AS ?componentLemma)
+            (SAMPLE(?formLabelRaw) AS ?formLabel)
+            (SAMPLE(?componentGlossRaw) AS ?componentGloss)
+          WHERE {
+            ?lexeme dct:language wd:${ q } ;
+                    p:P5238 ?comb .
 
-        ?comb pq:P5548 ?form ;
-              pq:P5980 ?combsense .
+            ?comb ps:P5238 ?component .
 
-        ?form ontolex:representation ?formlabel .
-        FILTER(LANG(?formlabel) = "sux-latn")
+            # Component lemma
+            OPTIONAL {
+              ?component wikibase:lemma ?componentLemmaRaw .
+            }
 
-        ?combsense skos:definition ?combsensedeff .
-        FILTER(LANG(?combsensedeff) = "en")
+            # Specific form of the component
+            OPTIONAL {
+              ?comb pq:P5548 ?form .
+              ?form ontolex:representation ?formLabelRaw .
+              FILTER(LANG(?formLabelRaw) = "sux-latn")
+            }
 
-        OPTIONAL {
-          ?combsense (wdt:P5137 | wdt:P9970)
-                     ?combsenseva .
+            # Specific sense of the component
+            OPTIONAL {
+              ?comb pq:P5980 ?combsense .
+
+              OPTIONAL {
+                ?combsense skos:definition ?componentGlossRaw .
+                FILTER(LANG(?componentGlossRaw) = "en")
+              }
+            }
+          }
+          GROUP BY ?lexeme ?comb ?component ?combsense
         }
 
+        # Extract component lexeme identifier
         BIND(
-          COALESCE(STR(?combsenseva), "#")
-          AS ?combsenseval
+          STRAFTER(
+            STR(?component),
+            "http://www.wikidata.org/entity/"
+          )
+          AS ?componentId
         )
 
+        # Prefer specific form over lemma
+        BIND(
+          STR(
+            COALESCE(
+              ?formLabel,
+              ?componentLemma,
+              ?componentId
+            )
+          )
+          AS ?componentText
+        )
+
+        # Include component gloss where available
+        BIND(
+          COALESCE(
+            CONCAT(
+              STR(?componentGloss),
+              " (", ?componentText, ")"
+            ),
+            ?componentText
+          )
+          AS ?componentLabel
+        )
+
+        # Extract component sense identifier
+        BIND(
+          STRAFTER(
+            STR(?combsense),
+            "http://www.wikidata.org/entity/"
+          )
+          AS ?componentSenseId
+        )
+
+        # Link to specific sense or component lexeme
+        BIND(
+          IF(
+            BOUND(?combsense),
+            CONCAT(
+              "../ls/?l=",
+              ENCODE_FOR_URI(
+                STRBEFORE(?componentSenseId, "-")
+              ),
+              "&s=",
+              ENCODE_FOR_URI(
+                STRAFTER(?componentSenseId, "-")
+              ),
+              "&displaylang=en&qLabel=",
+              ENCODE_FOR_URI(?componentText)
+            ),
+            CONCAT(
+              "../l/?l=",
+              ENCODE_FOR_URI(?componentId),
+              "&displaylang=en&qLabel=",
+              ENCODE_FOR_URI(?componentText)
+            )
+          )
+          AS ?componentUrl
+        )
+
+        # Escape HTML characters
+        BIND(
+          REPLACE(
+            REPLACE(
+              REPLACE(
+                ?componentLabel,
+                "&", "&amp;"
+              ),
+              "<", "&lt;"
+            ),
+            ">", "&gt;"
+          )
+          AS ?safeComponentLabel
+        )
+
+        # Generate component link
         BIND(
           CONCAT(
-            STR(?combsensedeff),
-            " (",
-            STR(?formlabel),
-            ")"
+            "<a target='_blank' rel='noopener noreferrer' ",
+            "href='",
+            ?componentUrl,
+            "'>",
+            ?safeComponentLabel,
+            "</a>"
           )
-          AS ?combsensedef
+          AS ?componentLink
         )
       }
       GROUP BY ?lexeme
     }
   }
 
-  # 4. Aggregated senses and associated items
+  # ==================================================
+  # 4. Senses, concepts and usage categories
+  # ==================================================
+
   OPTIONAL {
     {
-      SELECT
-        ?lexeme
+      SELECT ?lexeme
         (GROUP_CONCAT(
-          DISTINCT STR(?senseval);
+          ?senseLink;
           separator=" / "
-        ) AS ?senseRaw)
-        (GROUP_CONCAT(
-          DISTINCT ?senselabel;
-          separator=" / "
-        ) AS ?senseLabelRaw)
-
+        ) AS ?sensesRaw)
       WHERE {
-        ?lexeme dct:language wd:Q36790 ;
-                ontolex:sense ?sensse .
+        {
+          SELECT
+            ?lexeme
+            ?senseitem
+            (SAMPLE(?glossRaw) AS ?gloss)
+            (COUNT(DISTINCT ?item) AS ?conceptCount)
+            (MIN(STR(?item)) AS ?singleItem)
+            (GROUP_CONCAT(
+              DISTINCT ?conceptText;
+              separator="; "
+            ) AS ?concepts)
+            (GROUP_CONCAT(
+              DISTINCT ?conceptLink;
+              separator="; "
+            ) AS ?conceptLinks)
+            (GROUP_CONCAT(
+              DISTINCT ?categoryLabel;
+              separator="; "
+            ) AS ?categories)
+          WHERE {
+            ?lexeme dct:language wd:${ q } ;
+                    ontolex:sense ?senseitem .
 
-        ?sensse skos:definition ?gloss .
-        FILTER(LANG(?gloss) = "en")
+            # Sense gloss
+            OPTIONAL {
+              ?senseitem skos:definition ?glossRaw .
+              FILTER(LANG(?glossRaw) = "en")
+            }
 
-        OPTIONAL {
-          ?sensse (wdt:P5137 | wdt:P9970) ?senseval .
+            # Field of usage and language style
+            OPTIONAL {
+              ?senseitem
+                (wdt:P9488|wdt:P6191) ?category .
 
-          ?senseval rdfs:label ?senselab .
-          FILTER(LANG(?senselab) = "en")
+              ?category rdfs:label ?categoryLabel .
+              FILTER(LANG(?categoryLabel) = "en")
+            }
+
+            # Associated Wikidata concepts
+            OPTIONAL {
+              ?senseitem
+                (wdt:P5137|wdt:P9970) ?item .
+
+              OPTIONAL {
+                ?item rdfs:label ?itemLabel .
+                FILTER(LANG(?itemLabel) = "en")
+              }
+
+              # Extract concept identifier
+              BIND(
+                STRAFTER(
+                  STR(?item),
+                  "http://www.wikidata.org/entity/"
+                )
+                AS ?itemId
+              )
+
+              # Concept label without description
+              BIND(
+                CONCAT(
+                  COALESCE(
+                    STR(?itemLabel),
+                    ?itemId
+                  ),
+                  " (", ?itemId, ")"
+                )
+                AS ?conceptText
+              )
+
+              # Escape HTML characters
+              BIND(
+                REPLACE(
+                  REPLACE(
+                    REPLACE(
+                      ?conceptText,
+                      "&", "&amp;"
+                    ),
+                    "<", "&lt;"
+                  ),
+                  ">", "&gt;"
+                )
+                AS ?safeConceptText
+              )
+
+              # Generate individual concept hyperlink
+              BIND(
+                CONCAT(
+                  "<a target='_blank' ",
+                  "rel='noopener noreferrer' ",
+                  "href='https://www.wikidata.org/wiki/",
+                  ?itemId,
+                  "'>",
+                  ?safeConceptText,
+                  "</a>"
+                )
+                AS ?conceptLink
+              )
+            }
+          }
+          GROUP BY ?lexeme ?senseitem
         }
 
+        # Extract sense identifier
+        BIND(
+          STRAFTER(
+            STR(?senseitem),
+            "http://www.wikidata.org/entity/"
+          )
+          AS ?senseId
+        )
+
+        # Display gloss even without associated QID
+        BIND(
+          COALESCE(STR(?gloss), ?senseId)
+          AS ?glossText
+        )
+
+        # Escape gloss
+        BIND(
+          REPLACE(
+            REPLACE(
+              REPLACE(
+                ?glossText,
+                "&", "&amp;"
+              ),
+              "<", "&lt;"
+            ),
+            ">", "&gt;"
+          )
+          AS ?safeGloss
+        )
+
+        # Combine gloss and concept label
         BIND(
           CONCAT(
-            STR(?gloss),
+            ?glossText,
             COALESCE(
-              CONCAT(
-                " [",
-                STR(?senselab),
-                " (",
-                STRAFTER(
-                  STR(?senseval),
-                  "http://www.wikidata.org/entity/"
-                ),
-                ")]"
+              IF(
+                STRLEN(?concepts) > 0,
+                CONCAT(" [", ?concepts, "]"),
+                ""
               ),
               ""
             )
           )
-          AS ?senselabel
+          AS ?senseText
+        )
+
+        # Escape complete sense label
+        BIND(
+          REPLACE(
+            REPLACE(
+              REPLACE(
+                ?senseText,
+                "&", "&amp;"
+              ),
+              "<", "&lt;"
+            ),
+            ">", "&gt;"
+          )
+          AS ?safeSenseText
+        )
+
+        # Escape usage categories
+        BIND(
+          REPLACE(
+            REPLACE(
+              REPLACE(
+                COALESCE(?categories, ""),
+                "&", "&amp;"
+              ),
+              "<", "&lt;"
+            ),
+            ">", "&gt;"
+          )
+          AS ?safeCategories
+        )
+
+        # Display usage categories in italics
+        BIND(
+          IF(
+            STRLEN(?safeCategories) > 0,
+            CONCAT(
+              " <i>(",
+              ?safeCategories,
+              ")</i>"
+            ),
+            ""
+          )
+          AS ?categoryDisplay
+        )
+
+        # Generate PaleOrdia sense page URL
+        BIND(
+          CONCAT(
+            "../ls/?l=",
+            ENCODE_FOR_URI(
+              STRBEFORE(?senseId, "-")
+            ),
+            "&s=",
+            ENCODE_FOR_URI(
+              STRAFTER(?senseId, "-")
+            ),
+            "&displaylang=en&qLabel=",
+            ENCODE_FOR_URI(?glossText)
+          )
+          AS ?senseUrl
+        )
+
+        # Arrow linking to PaleOrdia sense page
+        BIND(
+          CONCAT(
+            " <a target='_blank' ",
+            "rel='noopener noreferrer' ",
+            "title='Open sense page' ",
+            "href='",
+            ?senseUrl,
+            "'>↗</a>"
+          )
+          AS ?senseArrow
+        )
+
+        # Render sense depending on available concepts
+        BIND(
+          IF(
+            ?conceptCount = 0,
+
+            # No associated QID: display plain gloss
+            ?safeGloss,
+
+            IF(
+              ?conceptCount = 1,
+
+              # One QID: link entire gloss and concept
+              CONCAT(
+                "<a target='_blank' ",
+                "rel='noopener noreferrer' ",
+                "href='https://www.wikidata.org/wiki/",
+                STRAFTER(
+                  ?singleItem,
+                  "http://www.wikidata.org/entity/"
+                ),
+                "'>",
+                ?safeSenseText,
+                "</a>"
+              ),
+
+              # Multiple QIDs: link concepts individually
+              CONCAT(
+                ?safeGloss,
+                " [",
+                ?conceptLinks,
+                "]"
+              )
+            )
+          )
+          AS ?senseDisplay
+        )
+
+        # Assemble final sense label
+        BIND(
+          CONCAT(
+            ?senseDisplay,
+            ?categoryDisplay,
+            ?senseArrow
+          )
+          AS ?senseLink
         )
       }
       GROUP BY ?lexeme
