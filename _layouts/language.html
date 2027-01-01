@@ -70,645 +70,376 @@ ORDER BY ?order
 `;
 
 lexemesSparql=`
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-PREFIX dct: <http://purl.org/dc/terms/>
+# tool: ordia
+# List lexemes for a specific language
+
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX dct: <http://purl.org/dc/terms/>
+PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
 PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-PREFIX p: <http://www.wikidata.org/prop/>
-PREFIX ps: <http://www.wikidata.org/prop/statement/>
-PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
-PREFIX prov: <http://www.w3.org/ns/prov#>
-PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 
 SELECT
-  ?description
-  ?value
-  ?valueLabel
-  ?valueLabel2
-  ?stmt
-  ?sourceUrl
-  ?source
-  ?sourceLink
+  ?lexeme
+  ?lexemeLabel
+  (COALESCE(?sensesRaw, "") AS ?senses)
+  ?lexical_category
+  ?lexical_categoryLabel
 WHERE {
 
   # ==================================================
-  # 1. Ordinary properties
+  # 1. Lexemes, lemmas and lexical categories
   # ==================================================
 
   {
-    VALUES (?claim ?ps ?description ?ord) {
-      (dct:language              dct:language              "Language"             1)
-      (p:P7481                   ps:P7481                  "Dialect"              2)
-      (wikibase:lexicalCategory  wikibase:lexicalCategory  "Lexical category"     3)
-      (p:P31                     ps:P31                    "Instance of"          4)
-      (p:P5187                   ps:P5187                  "Word stem"            5)
-      (p:P5185                   ps:P5185                  "Grammatical gender"   8)
-      (p:P5186                   ps:P5186                  "Conjugation class"    9)
-      (p:P1552                   ps:P1552                  "Characterized by"    11)
-      (p:P9295                   ps:P9295                  "Transitivity"        15)
-      (p:P2348                   ps:P2348                  "Time Period"         16)
-      (p:P5831                   ps:P5831                  "Usage example"       19)
+    SELECT
+      ?lexeme
+      ?lexical_category
+      (GROUP_CONCAT(
+        DISTINCT STR(?lemma);
+        separator=" // "
+      ) AS ?lexemeLabel)
+    WHERE {
+      ?lexeme rdf:type ontolex:LexicalEntry ;
+              dct:language wd:${ q } ;
+              wikibase:lemma ?lemma ;
+              wikibase:lexicalCategory ?lexical_category .
     }
-
-    {
-      wd:${ l } ?claim ?stmt .
-      ?stmt ?ps ?val .
-    }
-    UNION
-    {
-      wd:${ l } ?claim ?val .
-
-      BIND(?val AS ?stmt)
-
-      FILTER(
-        ?claim IN (
-          dct:language,
-          wikibase:lexicalCategory
-        )
-      )
-    }
-
-    BIND(?val AS ?value)
-
-    OPTIONAL {
-      ?val rdfs:label ?lab .
-      FILTER(LANG(?lab) = "en")
-    }
-
-    BIND(
-      COALESCE(?lab, STR(?val))
-      AS ?valueLabel
-    )
+    GROUP BY ?lexeme ?lexical_category
   }
 
+  ?lexical_category rdfs:label ?lexical_categoryLabel .
+  FILTER(LANG(?lexical_categoryLabel) = "en")
+
   # ==================================================
-  # 2. Lemma
+  # 2. Senses, concepts and usage categories
   # ==================================================
 
-  UNION
-  {
+  OPTIONAL {
     {
       SELECT
+        ?lexeme
         (GROUP_CONCAT(
-          ?lem;
-          separator=" / "
-        ) AS ?joinedLemma)
+          ?senseLink;
+          separator=" // "
+        ) AS ?sensesRaw)
       WHERE {
-        wd:${ l } wikibase:lemma ?lem .
-      }
-    }
+        {
+          SELECT
+            ?lexeme
+            ?senseitem
+            (SAMPLE(?preferredGlossRaw) AS ?preferredGloss)
+            (SAMPLE(?englishGlossRaw) AS ?englishGloss)
+            (COUNT(DISTINCT ?item) AS ?conceptCount)
+            (MIN(STR(?item)) AS ?singleItem)
+            (GROUP_CONCAT(
+              DISTINCT ?conceptText;
+              separator="; "
+            ) AS ?concepts)
+            (GROUP_CONCAT(
+              DISTINCT ?conceptLink;
+              separator="; "
+            ) AS ?conceptLinks)
+            (GROUP_CONCAT(
+              DISTINCT ?categoryLabel;
+              separator="; "
+            ) AS ?categories)
+          WHERE {
+            ?lexeme dct:language wd:${ q } ;
+                    ontolex:sense ?senseitem .
 
-    BIND("Lemma" AS ?description)
-    BIND(?joinedLemma AS ?value)
-    BIND(?joinedLemma AS ?valueLabel)
-    BIND(wd:${ l } AS ?stmt)
-    BIND(0 AS ?ord)
-  }
-
-  # ==================================================
-  # 3. Lexeme-valued properties
-  # ==================================================
-
-  UNION
-  {
-    {
-      SELECT
-        ?val
-        (GROUP_CONCAT(
-          ?lem;
-          separator=" / "
-        ) AS ?joined)
-      WHERE {
-        ?val wikibase:lemma ?lem .
-      }
-      GROUP BY ?val
-    }
-
-    VALUES (?claim ?ps ?description ?ord) {
-      (p:P144    ps:P144    "Based on"                 6)
-      (p:P5920   ps:P5920   "Root"                     7)
-      (p:P5401   ps:P5401   "Auxiliary verb"          10)
-      (p:P5191   ps:P5191   "Derived from lexeme"     12)
-      (p:P15062  ps:P15062  "Derived from language"   13)
-      (p:P5402   ps:P5402   "Homographs"              14)
-      (p:P5238   ps:P5238   "Compound"                17)
-    }
-
-    wd:${ l } ?claim ?stmt .
-    ?stmt ?ps ?val .
-
-    FILTER(BOUND(?joined))
-
-    BIND(?val AS ?value)
-    BIND(?joined AS ?valueLabel)
-  }
-
-  # ==================================================
-  # 4. Reverse: Lexeme derived from this lexeme
-  # ==================================================
-
-  UNION
-  {
-    {
-      SELECT
-        ?other
-        (GROUP_CONCAT(
-          ?lem;
-          separator=" / "
-        ) AS ?joined)
-      WHERE {
-        ?other p:P5191/ps:P5191 wd:${ l } .
-        ?other wikibase:lemma ?lem .
-      }
-      GROUP BY ?other
-    }
-
-    BIND("Lexeme derived from this lexeme" AS ?description)
-    BIND(?other AS ?value)
-    BIND(?joined AS ?valueLabel)
-    BIND(13 AS ?ord)
-    BIND(?other AS ?stmt)
-  }
-
-  # ==================================================
-  # 5. Described by source (P1343)
-  # ==================================================
-
-  UNION
-  {
-    wd:${ l } p:P1343 ?stmt .
-    ?stmt ps:P1343 ?source_ .
-
-    BIND("Described by source" AS ?description)
-    BIND(?source_ AS ?value)
-    BIND(18 AS ?ord)
-
-    # --------------------------------------------------
-    # 5.1. External identifiers from qualifiers
-    #      and references
-    # --------------------------------------------------
-
-    OPTIONAL {
-      {
-        SELECT
-          ?stmt
-          (GROUP_CONCAT(
-            DISTINCT ?identifierText;
-            separator="; "
-          ) AS ?identifiers)
-        WHERE {
-          wd:${ l } p:P1343 ?stmt .
-
-          # Retrieve the statement and its references
-          ?stmt prov:wasDerivedFrom? ?idNode .
-          ?idNode ?idPredicate ?idValue .
-
-          # Restrict to qualifier and reference predicates
-          FILTER(
-            STRSTARTS(
-              STR(?idPredicate),
-              "http://www.wikidata.org/prop/qualifier/"
-            )
-            ||
-            STRSTARTS(
-              STR(?idPredicate),
-              "http://www.wikidata.org/prop/reference/"
-            )
-          )
-
-          # Construct the property entity URI
-          BIND(
-            IRI(
-              CONCAT(
-                "http://www.wikidata.org/entity/",
-                REPLACE(STR(?idPredicate), "^.*/", "")
+            # Preferred display language
+            OPTIONAL {
+              ?senseitem skos:definition ?preferredGlossRaw .
+              FILTER(
+                LANG(?preferredGlossRaw) = "${ displaylang }"
               )
-            )
-            AS ?idProperty
-          )
+            }
 
-          # Only external identifier properties
-          ?idProperty
-            wikibase:propertyType wikibase:ExternalId .
+            # English fallback
+            OPTIONAL {
+              ?senseitem skos:definition ?englishGlossRaw .
+              FILTER(LANG(?englishGlossRaw) = "en")
+            }
 
-          OPTIONAL {
-            ?idProperty rdfs:label ?idPropertyLabel .
-            FILTER(LANG(?idPropertyLabel) = "en")
-          }
+            # Field of usage and language style
+            OPTIONAL {
+              ?senseitem
+                (wdt:P9488|wdt:P6191) ?category .
 
-          # Format identifier
-          BIND(
-            CONCAT(
-              COALESCE(
-                STR(?idPropertyLabel),
+              ?category rdfs:label ?categoryLabel .
+              FILTER(LANG(?categoryLabel) = "en")
+            }
+
+            # Associated Wikidata concepts
+            OPTIONAL {
+              ?senseitem
+                (wdt:P5137|wdt:P9970) ?item .
+
+              OPTIONAL {
+                ?item rdfs:label ?itemLabel .
+                FILTER(LANG(?itemLabel) = "en")
+              }
+
+              # Extract concept identifier
+              BIND(
                 STRAFTER(
-                  STR(?idProperty),
+                  STR(?item),
                   "http://www.wikidata.org/entity/"
                 )
-              ),
-              ": ",
-              STR(?idValue)
-            )
-            AS ?identifierText
-          )
+                AS ?itemId
+              )
+
+              # Concept label without description
+              BIND(
+                CONCAT(
+                  COALESCE(
+                    STR(?itemLabel),
+                    ?itemId
+                  ),
+                  " (", ?itemId, ")"
+                )
+                AS ?conceptText
+              )
+
+              # Escape HTML characters
+              BIND(
+                REPLACE(
+                  REPLACE(
+                    REPLACE(
+                      ?conceptText,
+                      "&", "&amp;"
+                    ),
+                    "<", "&lt;"
+                  ),
+                  ">", "&gt;"
+                )
+                AS ?safeConceptText
+              )
+
+              # Generate individual concept hyperlink
+              BIND(
+                CONCAT(
+                  "<a target='_blank' ",
+                  "rel='noopener noreferrer' ",
+                  "href='https://www.wikidata.org/wiki/",
+                  ?itemId,
+                  "'>",
+                  ?safeConceptText,
+                  "</a>"
+                )
+                AS ?conceptLink
+              )
+            }
+          }
+          GROUP BY ?lexeme ?senseitem
         }
-        GROUP BY ?stmt
-      }
-    }
 
-    # --------------------------------------------------
-    # 5.2. Bibliographic qualifiers
-    # --------------------------------------------------
+        # ==================================================
+        # 3. Sense identifier and gloss formatting
+        # ==================================================
 
-    OPTIONAL { ?stmt pq:P478 ?refvol . }
-    OPTIONAL { ?stmt pq:P1810 ?valuenum . }
-    OPTIONAL { ?stmt pq:P7421 ?refline . }
-    OPTIONAL { ?stmt pq:P304 ?refpage . }
-    OPTIONAL { ?stmt pq:P3903 ?refcol . }
+        BIND(
+          STRAFTER(
+            STR(?senseitem),
+            "http://www.wikidata.org/entity/"
+          )
+          AS ?senseId
+        )
 
-    # --------------------------------------------------
-    # 5.3. Internet Archive information
-    # --------------------------------------------------
+        # Preferred language with English fallback
+        BIND(
+          COALESCE(
+            IF(
+              "${ displaylang }" = "en",
+              STR(?preferredGloss),
+              CONCAT(
+                STR(?preferredGloss),
+                "@${ displaylang }"
+              )
+            ),
+            STR(?englishGloss),
+            ?senseId
+          )
+          AS ?glossText
+        )
 
-    OPTIONAL {
-      ?source_ p:P724 ?inetarchive_stat .
-      ?inetarchive_stat ps:P724 ?inetarchive .
+        # Escape gloss
+        BIND(
+          REPLACE(
+            REPLACE(
+              REPLACE(
+                ?glossText,
+                "&", "&amp;"
+              ),
+              "<", "&lt;"
+            ),
+            ">", "&gt;"
+          )
+          AS ?safeGloss
+        )
 
-      OPTIONAL {
-        ?inetarchive_stat pq:P8330 ?offset .
-      }
+        # ==================================================
+        # 4. Combine gloss and concept label
+        # ==================================================
 
-      OPTIONAL {
-        ?inetarchive_stat pq:P478 ?inettvol .
-      }
-    }
+        BIND(
+          CONCAT(
+            ?glossText,
+            COALESCE(
+              IF(
+                STRLEN(?concepts) > 0,
+                CONCAT(" [", ?concepts, "]"),
+                ""
+              ),
+              ""
+            )
+          )
+          AS ?senseText
+        )
 
-    # Match the referenced volume
-    BIND(
-      COALESCE(?inettvol, "")
-      AS ?inetvol
-    )
+        BIND(
+          REPLACE(
+            REPLACE(
+              REPLACE(
+                ?senseText,
+                "&", "&amp;"
+              ),
+              "<", "&lt;"
+            ),
+            ">", "&gt;"
+          )
+          AS ?safeSenseText
+        )
 
-    BIND(
-      COALESCE(?refvol, "")
-      AS ?refvoll
-    )
+        # ==================================================
+        # 5. Format usage categories in italics
+        # ==================================================
 
-    FILTER(?inetvol = ?refvoll)
+        BIND(
+          REPLACE(
+            REPLACE(
+              REPLACE(
+                COALESCE(?categories, ""),
+                "&", "&amp;"
+              ),
+              "<", "&lt;"
+            ),
+            ">", "&gt;"
+          )
+          AS ?safeCategories
+        )
 
-    # --------------------------------------------------
-    # 5.4. Source label
-    # --------------------------------------------------
-
-    OPTIONAL {
-      ?source_ rdfs:label ?titlee .
-      FILTER(LANG(?titlee) = "en")
-    }
-
-    # --------------------------------------------------
-    # 5.5. Format bibliographic information
-    # --------------------------------------------------
-
-    BIND(
-      COALESCE(?valuenum, "")
-      AS ?thenum
-    )
-
-    BIND(
-      COALESCE(
-        CONCAT("v. ", STR(?refvol), " "),
-        ""
-      )
-      AS ?thevol
-    )
-
-    BIND(
-      COALESCE(
-        CONCAT("p. ", STR(?refpage)),
-        ""
-      )
-      AS ?thepage
-    )
-
-    BIND(
-      COALESCE(
-        CONCAT(" c. ", STR(?refcol)),
-        ""
-      )
-      AS ?thecol
-    )
-
-    BIND(
-      COALESCE(
-        CONCAT(" l. ", STR(?refline)),
-        ""
-      )
-      AS ?theline
-    )
-
-    BIND(
-      CONCAT(
-        ?thevol,
-        ?thepage,
-        ?thecol,
-        ?theline
-      )
-      AS ?refnumber
-    )
-
-    # --------------------------------------------------
-    # 5.6. Calculate Internet Archive page number
-    # --------------------------------------------------
-
-    BIND(
-      IF(
-        BOUND(?refpage),
-        IF(
-          BOUND(?offset),
-          STR(
-            xsd:integer(?refpage) +
-            xsd:integer(?offset)
-          ),
-          STR(?refpage)
-        ),
-        ""
-      )
-      AS ?realpage
-    )
-
-    # --------------------------------------------------
-    # 5.7. Build target URL
-    #      Internet Archive preferred
-    # --------------------------------------------------
-
-    BIND(
-      IF(
-        BOUND(?inetarchive),
-        CONCAT(
-          "https://archive.org/details/",
-          STR(?inetarchive),
+        BIND(
           IF(
-            STRLEN(?realpage) > 0,
+            STRLEN(?safeCategories) > 0,
             CONCAT(
-              "/page/n",
-              ?realpage,
-              "/mode/1up?view=theater"
+              " <i>(",
+              ?safeCategories,
+              ")</i>"
             ),
             ""
           )
-        ),
-        CONCAT(
-          "https://www.wikidata.org/wiki/",
-          STRAFTER(
-            STR(?source_),
-            "http://www.wikidata.org/entity/"
-          )
+          AS ?categoryDisplay
         )
-      )
-      AS ?sourceLink
-    )
 
-    # --------------------------------------------------
-    # 5.8. Final bibliographic label with identifiers
-    # --------------------------------------------------
+        # ==================================================
+        # 6. Generate PaleOrdia sense page URL
+        # ==================================================
 
-    BIND(
-      CONCAT(
-        COALESCE(
-          ?titlee,
-          STRAFTER(
-            STR(?source_),
-            "http://www.wikidata.org/entity/"
-          )
-        ),
-
-        IF(
-          STRLEN(?refnumber) > 0,
-          CONCAT(" [", ?refnumber, "]"),
-          ""
-        ),
-
-        IF(
-          STRLEN(?thenum) > 0,
-          CONCAT(' "', ?thenum, '" '),
-          ""
-        ),
-
-        IF(
-          BOUND(?identifiers),
-          CONCAT(" [", ?identifiers, "]"),
-          ""
-        )
-      )
-      AS ?valueLabel
-    )
-
-    # --------------------------------------------------
-    # 5.9. Preserve iframe integration
-    # --------------------------------------------------
-
-    BIND("" AS ?source)
-    BIND(?value AS ?sourceUrl)
-  }
-
-  # ==================================================
-  # 6. Sense-level field of usage and language style
-  # ==================================================
-
-  UNION
-  {
-    VALUES (?claim ?ps ?description ?ord) {
-      (p:P9488 ps:P9488 "Field of usage" 20)
-      (p:P6191 ps:P6191 "Language style" 21)
-    }
-
-    # Retrieve classified senses
-    wd:${ l } ontolex:sense ?senseitem .
-
-    ?senseitem ?claim ?stmt .
-    ?stmt ?ps ?category .
-
-    # --------------------------------------------------
-    # 6.1. Classification label
-    # --------------------------------------------------
-
-    OPTIONAL {
-      ?category rdfs:label ?categoryLabel .
-      FILTER(LANG(?categoryLabel) = "en")
-    }
-
-    # --------------------------------------------------
-    # 6.2. English sense gloss
-    # --------------------------------------------------
-
-    OPTIONAL {
-      ?senseitem skos:definition ?glossRaw .
-      FILTER(LANG(?glossRaw) = "en")
-    }
-
-    # --------------------------------------------------
-    # 6.3. Associated Wikidata concept
-    # --------------------------------------------------
-
-    OPTIONAL {
-      ?senseitem (wdt:P5137|wdt:P9970) ?item .
-
-      OPTIONAL {
-        ?item rdfs:label ?itemLabel .
-        FILTER(LANG(?itemLabel) = "en")
-      }
-
-      BIND(
-        STRAFTER(
-          STR(?item),
-          "http://www.wikidata.org/entity/"
-        )
-        AS ?itemId
-      )
-    }
-
-    # --------------------------------------------------
-    # 6.4. Extract sense identifier
-    # --------------------------------------------------
-
-    BIND(
-      STRAFTER(
-        STR(?senseitem),
-        "http://www.wikidata.org/entity/"
-      )
-      AS ?senseId
-    )
-
-    # Gloss fallback
-    BIND(
-      COALESCE(
-        STR(?glossRaw),
-        ?senseId
-      )
-      AS ?glossText
-    )
-
-    # --------------------------------------------------
-    # 6.5. Format gloss and associated concept
-    # --------------------------------------------------
-
-    BIND(
-      CONCAT(
-        ?glossText,
-        COALESCE(
+        BIND(
           CONCAT(
-            " [",
-            COALESCE(
-              STR(?itemLabel),
-              ?itemId
+            "../ls/?l=",
+            ENCODE_FOR_URI(
+              STRBEFORE(?senseId, "-")
             ),
-            " (",
-            ?itemId,
-            ")]"
-          ),
-          ""
+            "&s=",
+            ENCODE_FOR_URI(
+              STRAFTER(?senseId, "-")
+            ),
+            "&displaylang=",
+            ENCODE_FOR_URI("${ displaylang }"),
+            "&qLabel=",
+            ENCODE_FOR_URI(?glossText)
+          )
+          AS ?senseUrl
         )
-      )
-      AS ?valueLabel
-    )
 
-    # Link gloss to associated concept if available
-    BIND(
-      COALESCE(?item, "")
-      AS ?value
-    )
-
-    # --------------------------------------------------
-    # 6.6. Format classification
-    # --------------------------------------------------
-
-    BIND(
-      COALESCE(
-        STR(?categoryLabel),
-        STRAFTER(
-          STR(?category),
-          "http://www.wikidata.org/entity/"
+        # Arrow linking to PaleOrdia sense page
+        BIND(
+          CONCAT(
+            " <a target='_blank' ",
+            "rel='noopener noreferrer' ",
+            "title='Open sense page' ",
+            "href='",
+            ?senseUrl,
+            "'>↗</a>"
+          )
+          AS ?senseArrow
         )
-      )
-      AS ?categoryText
-    )
 
-    # Escape HTML characters
-    BIND(
-      REPLACE(
-        REPLACE(
-          REPLACE(
-            ?categoryText,
-            "&", "&amp;"
-          ),
-          "<", "&lt;"
-        ),
-        ">", "&gt;"
-      )
-      AS ?safeCategory
-    )
+        # ==================================================
+        # 7. Render sense and concept hyperlinks
+        # ==================================================
 
-    # Display classification in italics
-    BIND(
-      CONCAT(
-        "<i>(",
-        ?safeCategory,
-        ")</i>"
-      )
-      AS ?categoryDisplay
-    )
+        BIND(
+          IF(
+            ?conceptCount = 0,
 
-    # --------------------------------------------------
-    # 6.7. Generate PaleOrdia sense page URL
-    # --------------------------------------------------
+            # No associated QID: plain gloss
+            ?safeGloss,
 
-    BIND(
-      CONCAT(
-        "../ls/?l=",
-        ENCODE_FOR_URI(
-          STRBEFORE(?senseId, "-")
-        ),
-        "&s=",
-        ENCODE_FOR_URI(
-          STRAFTER(?senseId, "-")
-        ),
-        "&displaylang=en&qLabel=",
-        ENCODE_FOR_URI(?glossText)
-      )
-      AS ?sensePageUrl
-    )
+            IF(
+              ?conceptCount = 1,
 
-    # Arrow linking to the sense page
-    BIND(
-      CONCAT(
-        " <a target='_blank' ",
-        "rel='noopener noreferrer' ",
-        "title='Open sense page' ",
-        "href='",
-        ?sensePageUrl,
-        "'>↗</a>"
-      )
-      AS ?senseArrow
-    )
+              # One QID: link entire gloss and concept
+              CONCAT(
+                "<a target='_blank' ",
+                "rel='noopener noreferrer' ",
+                "href='https://www.wikidata.org/wiki/",
+                STRAFTER(
+                  ?singleItem,
+                  "http://www.wikidata.org/entity/"
+                ),
+                "'>",
+                ?safeSenseText,
+                "</a>"
+              ),
 
-    # --------------------------------------------------
-    # 6.8. Append classification and sense arrow
-    # --------------------------------------------------
+              # Multiple QIDs: link concepts individually
+              CONCAT(
+                ?safeGloss,
+                " [",
+                ?conceptLinks,
+                "]"
+              )
+            )
+          )
+          AS ?senseDisplay
+        )
 
-    BIND(
-      CONCAT(
-        ?categoryDisplay,
-        ?senseArrow
-      )
-      AS ?valueLabel2
-    )
+        # ==================================================
+        # 8. Assemble final sense label
+        # ==================================================
+
+        BIND(
+          CONCAT(
+            ?senseDisplay,
+            ?categoryDisplay,
+            ?senseArrow
+          )
+          AS ?senseLink
+        )
+      }
+      GROUP BY ?lexeme
+    }
   }
 }
 
-ORDER BY ?ord ?description ?valueLabel
+ORDER BY ?lexemeLabel
 `
 	
  lexemesSparql_ = `
