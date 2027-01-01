@@ -70,222 +70,645 @@ ORDER BY ?order
 `;
 
 lexemesSparql=`
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 PREFIX dct: <http://purl.org/dc/terms/>
-PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 
-SELECT ?lexeme
-  (GROUP_CONCAT(DISTINCT ?lexemeLab; SEPARATOR = " // ") AS ?lexemeLabel)
-  ?lexemeLabel2
-  (GROUP_CONCAT(DISTINCT STR(?sensee); SEPARATOR = " // ") AS ?senses)
-  (GROUP_CONCAT(DISTINCT ?senselabel; SEPARATOR = " // ") AS ?sensesLabel)
-  ?lexical_category
-  ?lexical_categoryLabel
+SELECT
+  ?description
+  ?value
+  ?valueLabel
+  ?valueLabel2
+  ?stmt
+  ?sourceUrl
+  ?source
+  ?sourceLink
 WHERE {
-  ?lexeme rdf:type ontolex:LexicalEntry ;
-    dct:language wd:${ q } ;
-    wikibase:lemma ?lexemeLab ;
-    wikibase:lexicalCategory ?lexical_category .
 
-  ?lexical_category rdfs:label ?lexical_categoryLabel .
-  FILTER(LANG(?lexical_categoryLabel) = "en")
+  # ==================================================
+  # 1. Ordinary properties
+  # ==================================================
 
-  # Verbal stems and base lexemes.
-  OPTIONAL {
-    SELECT ?lexeme
-      (GROUP_CONCAT(DISTINCT ?stemLab; SEPARATOR = " // ") AS ?stemLabel)
-      (GROUP_CONCAT(DISTINCT ?stemShort; SEPARATOR = " // ") AS ?stemShortLabel)
-      (GROUP_CONCAT(DISTINCT ?baseDisplay; SEPARATOR = " // ") AS ?baseLexemeLabel)
-    WHERE {
-      ?lexeme dct:language wd:Q35518 ;
-        wikibase:lexicalCategory wd:Q24905 ;
-        wdt:P5186 ?stem .
-
-      ?stem rdfs:label ?stemLab .
-      FILTER(LANG(?stemLab) = "en")
-
-      # E.g. D-Stem -> D; no backslash escapes needed.
-      BIND(REPLACE(STR(?stemLab), "[-–— ]*stem *$", "", "i") AS ?stemShort)
-
-      OPTIONAL {
-        # G-stem: its own base.
-        {
-          ?lexeme wdt:P5186 ?stem ;
-            wikibase:lemma ?baseLemma .
-          FILTER(?stem = wd:Q117618297)
-          BIND(?lexeme AS ?base)
-        }
-        UNION
-        # Other stems: same root and dictionary entry.
-        {
-          ?lexeme wdt:P5186 ?stem ;
-            wdt:P5920 ?root ;
-            p:P1343 ?stemEntry .
-          FILTER(?stem != wd:Q117618297)
-
-          ?base dct:language wd:Q35518 ;
-            wikibase:lexicalCategory wd:Q24905 ;
-            wdt:P5186 wd:Q117618297 ;
-            wdt:P5920 ?root ;
-            wikibase:lemma ?baseLemma ;
-            p:P1343 ?baseEntry .
-
-          VALUES ?dictionary {
-            wd:Q115610663  # CDA
-            wd:Q419590     # AHw
-          }
-
-          ?stemEntry ps:P1343 ?dictionary ;
-            pq:P304 ?page ;
-            pq:P1810 ?heading .
-          ?baseEntry ps:P1343 ?dictionary ;
-            pq:P304 ?page ;
-            pq:P1810 ?heading .
-          FILTER(?base != ?lexeme)
-        }
-        FILTER(LANG(?baseLemma) = "akk-latn")
-
-        BIND(STRAFTER(STR(?base), "http://www.wikidata.org/entity/") AS ?baseId)
-        BIND(
-          REPLACE(REPLACE(REPLACE(STR(?baseLemma),
-            "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
-          AS ?escapedBaseLemma
-        )
-        BIND(
-          CONCAT(
-            "<a target='_blank' rel='noopener noreferrer' href='https://www.wikidata.org/wiki/Lexeme:",
-            ?baseId, "'>", ?escapedBaseLemma, " (", ?baseId, ")</a>"
-          ) AS ?baseDisplay
-        )
-      }
+  {
+    VALUES (?claim ?ps ?description ?ord) {
+      (dct:language              dct:language              "Language"             1)
+      (p:P7481                   ps:P7481                  "Dialect"              2)
+      (wikibase:lexicalCategory  wikibase:lexicalCategory  "Lexical category"     3)
+      (p:P31                     ps:P31                    "Instance of"          4)
+      (p:P5187                   ps:P5187                  "Word stem"            5)
+      (p:P5185                   ps:P5185                  "Grammatical gender"   8)
+      (p:P5186                   ps:P5186                  "Conjugation class"    9)
+      (p:P1552                   ps:P1552                  "Characterized by"    11)
+      (p:P9295                   ps:P9295                  "Transitivity"        15)
+      (p:P2348                   ps:P2348                  "Time Period"         16)
+      (p:P5831                   ps:P5831                  "Usage example"       19)
     }
-    GROUP BY ?lexeme
-  }
 
-  # Dictionary headwords.
-  OPTIONAL {
-    SELECT ?lexeme
-      (GROUP_CONCAT(DISTINCT ?dictEntry; SEPARATOR = ",<br/>") AS ?lexDictNames)
-    WHERE {
-      ?lexeme dct:language wd:Q35518 ;
-        p:P1343 ?stmt .
-      ?stmt pq:P1810 ?namedAs .
-      OPTIONAL {
-        ?stmt ps:P1343 / wdt:P1813 ?shortName .
-      }
-      BIND(COALESCE(?shortName, "") AS ?dictPrefix)
-      BIND(
-        IF(?dictPrefix != "",
-          CONCAT(?dictPrefix, ":&nbsp;", REPLACE(STR(?namedAs), " ", "&nbsp;")),
-          REPLACE(STR(?namedAs), " ", "&nbsp;")
-        ) AS ?dictEntry
+    {
+      wd:${ l } ?claim ?stmt .
+      ?stmt ?ps ?val .
+    }
+    UNION
+    {
+      wd:${ l } ?claim ?val .
+
+      BIND(?val AS ?stmt)
+
+      FILTER(
+        ?claim IN (
+          dct:language,
+          wikibase:lexicalCategory
+        )
       )
     }
-    GROUP BY ?lexeme
+
+    BIND(?val AS ?value)
+
+    OPTIONAL {
+      ?val rdfs:label ?lab .
+      FILTER(LANG(?lab) = "en")
+    }
+
+    BIND(
+      COALESCE(?lab, STR(?val))
+      AS ?valueLabel
+    )
   }
 
-  # Display the abbreviated stem before the infobox.
-  BIND(
-    IF(COALESCE(?stemShortLabel, "") != "",
-      CONCAT("(", ?stemShortLabel, ")&nbsp;"),
-      ""
-    ) AS ?stemPrefix
-  )
+  # ==================================================
+  # 2. Lemma
+  # ==================================================
 
-  # Infobox content.
-  BIND(
-    IF(COALESCE(?stemLabel, "") != "",
-      CONCAT("<strong>Stem:</strong> ", ?stemLabel, "<br/>"),
-      ""
-    ) AS ?stemInfo
-  )
-  BIND(
-    IF(COALESCE(?baseLexemeLabel, "") != "",
-      CONCAT("<strong>Base lexeme:</strong> ", ?baseLexemeLabel, "<br/>"),
-      ""
-    ) AS ?baseInfo
-  )
-  BIND(
-    IF(COALESCE(?lexDictNames, "") != "",
-      CONCAT("<strong>Dictionary headwords:</strong><br/>", ?lexDictNames),
-      ""
-    ) AS ?dictInfo
-  )
-  BIND(CONCAT(?stemInfo, ?baseInfo, ?dictInfo) AS ?infoContent)
-
-  # Collapsible infobox.
-  BIND(
-    IF(?infoContent != "",
-      CONCAT(
-        "<details class='dict-details' style='display:inline;'>",
-        "<summary title='Lexeme information'>",
-        "<svg xmlns='http://w3.org' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>",
-        "<circle cx='12' cy='12' r='10'/>",
-        "<line x1='12' y1='8' x2='12' y2='12'/>",
-        "<line x1='12' y1='16' x2='12.01' y2='16'/>",
-        "</svg>",
-        "</summary> ",
-        "<small class='dict-qual'>", ?infoContent, "</small>",
-        "</details>"
-      ),
-      ""
-    ) AS ?variants
-  )
-
-  # Copy button; use dataset.copy to avoid nested escaping.
-  BIND(
-    CONCAT(
-      "<button type='button' class='copy-btn' data-copy='", STR(?lexeme), "' ",
-      "onclick='event.stopPropagation(); navigator.clipboard.writeText(this.dataset.copy);' ",
-      "title='Copy'>",
-      "<svg width='13' height='13' viewBox='0 0 24 24' fill='currentColor'><path d='M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z'/></svg>",
-      "</button>"
-    ) AS ?copyButton
-  )
-  BIND(CONCAT(?stemPrefix, COALESCE(?variants, ""), ?copyButton) AS ?lexemeLabel2)
-
-  # Senses.
-  OPTIONAL {
-    ?lexeme ontolex:sense ?senseitem .
-    OPTIONAL {
-      ?senseitem wdt:P5137|wdt:P9970 ?sense .
-      ?sense rdfs:label ?senseLab .
-      FILTER(LANG(?senseLab) = "en")
-      BIND(COALESCE(STRAFTER(STR(?sense), "http://www.wikidata.org/entity/"), "") AS ?sensse)
-      BIND(COALESCE(STRAFTER(STR(?senseitem), "http://www.wikidata.org/entity/"), "") AS ?sensel)
+  UNION
+  {
+    {
+      SELECT
+        (GROUP_CONCAT(
+          ?lem;
+          separator=" / "
+        ) AS ?joinedLemma)
+      WHERE {
+        wd:${ l } wikibase:lemma ?lem .
+      }
     }
-    OPTIONAL {
-      FILTER("en" != "en")
-      ?senseitem skos:definition ?glosss .
-      FILTER(LANG(?glosss) = "en")
-      BIND(CONCAT(?glosss, "@en") AS ?gloss)
+
+    BIND("Lemma" AS ?description)
+    BIND(?joinedLemma AS ?value)
+    BIND(?joinedLemma AS ?valueLabel)
+    BIND(wd:${ l } AS ?stmt)
+    BIND(0 AS ?ord)
+  }
+
+  # ==================================================
+  # 3. Lexeme-valued properties
+  # ==================================================
+
+  UNION
+  {
+    {
+      SELECT
+        ?val
+        (GROUP_CONCAT(
+          ?lem;
+          separator=" / "
+        ) AS ?joined)
+      WHERE {
+        ?val wikibase:lemma ?lem .
+      }
+      GROUP BY ?val
     }
-    OPTIONAL {
-      ?senseitem skos:definition ?gloss .
-      FILTER(LANG(?gloss) = "en")
+
+    VALUES (?claim ?ps ?description ?ord) {
+      (p:P144    ps:P144    "Based on"                 6)
+      (p:P5920   ps:P5920   "Root"                     7)
+      (p:P5401   ps:P5401   "Auxiliary verb"          10)
+      (p:P5191   ps:P5191   "Derived from lexeme"     12)
+      (p:P15062  ps:P15062  "Derived from language"   13)
+      (p:P5402   ps:P5402   "Homographs"              14)
+      (p:P5238   ps:P5238   "Compound"                17)
     }
-    BIND(COALESCE(?sense, "#") AS ?sensee)
+
+    wd:${ l } ?claim ?stmt .
+    ?stmt ?ps ?val .
+
+    FILTER(BOUND(?joined))
+
+    BIND(?val AS ?value)
+    BIND(?joined AS ?valueLabel)
+  }
+
+  # ==================================================
+  # 4. Reverse: Lexeme derived from this lexeme
+  # ==================================================
+
+  UNION
+  {
+    {
+      SELECT
+        ?other
+        (GROUP_CONCAT(
+          ?lem;
+          separator=" / "
+        ) AS ?joined)
+      WHERE {
+        ?other p:P5191/ps:P5191 wd:${ l } .
+        ?other wikibase:lemma ?lem .
+      }
+      GROUP BY ?other
+    }
+
+    BIND("Lexeme derived from this lexeme" AS ?description)
+    BIND(?other AS ?value)
+    BIND(?joined AS ?valueLabel)
+    BIND(13 AS ?ord)
+    BIND(?other AS ?stmt)
+  }
+
+  # ==================================================
+  # 5. Described by source (P1343)
+  # ==================================================
+
+  UNION
+  {
+    wd:${ l } p:P1343 ?stmt .
+    ?stmt ps:P1343 ?source_ .
+
+    BIND("Described by source" AS ?description)
+    BIND(?source_ AS ?value)
+    BIND(18 AS ?ord)
+
+    # --------------------------------------------------
+    # 5.1. External identifiers from qualifiers
+    #      and references
+    # --------------------------------------------------
+
+    OPTIONAL {
+      {
+        SELECT
+          ?stmt
+          (GROUP_CONCAT(
+            DISTINCT ?identifierText;
+            separator="; "
+          ) AS ?identifiers)
+        WHERE {
+          wd:${ l } p:P1343 ?stmt .
+
+          # Retrieve the statement and its references
+          ?stmt prov:wasDerivedFrom? ?idNode .
+          ?idNode ?idPredicate ?idValue .
+
+          # Restrict to qualifier and reference predicates
+          FILTER(
+            STRSTARTS(
+              STR(?idPredicate),
+              "http://www.wikidata.org/prop/qualifier/"
+            )
+            ||
+            STRSTARTS(
+              STR(?idPredicate),
+              "http://www.wikidata.org/prop/reference/"
+            )
+          )
+
+          # Construct the property entity URI
+          BIND(
+            IRI(
+              CONCAT(
+                "http://www.wikidata.org/entity/",
+                REPLACE(STR(?idPredicate), "^.*/", "")
+              )
+            )
+            AS ?idProperty
+          )
+
+          # Only external identifier properties
+          ?idProperty
+            wikibase:propertyType wikibase:ExternalId .
+
+          OPTIONAL {
+            ?idProperty rdfs:label ?idPropertyLabel .
+            FILTER(LANG(?idPropertyLabel) = "en")
+          }
+
+          # Format identifier
+          BIND(
+            CONCAT(
+              COALESCE(
+                STR(?idPropertyLabel),
+                STRAFTER(
+                  STR(?idProperty),
+                  "http://www.wikidata.org/entity/"
+                )
+              ),
+              ": ",
+              STR(?idValue)
+            )
+            AS ?identifierText
+          )
+        }
+        GROUP BY ?stmt
+      }
+    }
+
+    # --------------------------------------------------
+    # 5.2. Bibliographic qualifiers
+    # --------------------------------------------------
+
+    OPTIONAL { ?stmt pq:P478 ?refvol . }
+    OPTIONAL { ?stmt pq:P1810 ?valuenum . }
+    OPTIONAL { ?stmt pq:P7421 ?refline . }
+    OPTIONAL { ?stmt pq:P304 ?refpage . }
+    OPTIONAL { ?stmt pq:P3903 ?refcol . }
+
+    # --------------------------------------------------
+    # 5.3. Internet Archive information
+    # --------------------------------------------------
+
+    OPTIONAL {
+      ?source_ p:P724 ?inetarchive_stat .
+      ?inetarchive_stat ps:P724 ?inetarchive .
+
+      OPTIONAL {
+        ?inetarchive_stat pq:P8330 ?offset .
+      }
+
+      OPTIONAL {
+        ?inetarchive_stat pq:P478 ?inettvol .
+      }
+    }
+
+    # Match the referenced volume
     BIND(
-      CONCAT(?gloss, COALESCE(
-        CONCAT(" [", ?senseLab, " (", ?sensse, ")", "] <a target='_blank' href='../ls/?l=",
-          STRAFTER(STR(?lexeme), "http://www.wikidata.org/entity/"),
-          "&s=", STRAFTER(STR(?sensel), "-"),
-          "&qLabel=", STR(?senseLab), "'>&#8599;</a>"),
+      COALESCE(?inettvol, "")
+      AS ?inetvol
+    )
+
+    BIND(
+      COALESCE(?refvol, "")
+      AS ?refvoll
+    )
+
+    FILTER(?inetvol = ?refvoll)
+
+    # --------------------------------------------------
+    # 5.4. Source label
+    # --------------------------------------------------
+
+    OPTIONAL {
+      ?source_ rdfs:label ?titlee .
+      FILTER(LANG(?titlee) = "en")
+    }
+
+    # --------------------------------------------------
+    # 5.5. Format bibliographic information
+    # --------------------------------------------------
+
+    BIND(
+      COALESCE(?valuenum, "")
+      AS ?thenum
+    )
+
+    BIND(
+      COALESCE(
+        CONCAT("v. ", STR(?refvol), " "),
         ""
-      )) AS ?senselabel
+      )
+      AS ?thevol
+    )
+
+    BIND(
+      COALESCE(
+        CONCAT("p. ", STR(?refpage)),
+        ""
+      )
+      AS ?thepage
+    )
+
+    BIND(
+      COALESCE(
+        CONCAT(" c. ", STR(?refcol)),
+        ""
+      )
+      AS ?thecol
+    )
+
+    BIND(
+      COALESCE(
+        CONCAT(" l. ", STR(?refline)),
+        ""
+      )
+      AS ?theline
+    )
+
+    BIND(
+      CONCAT(
+        ?thevol,
+        ?thepage,
+        ?thecol,
+        ?theline
+      )
+      AS ?refnumber
+    )
+
+    # --------------------------------------------------
+    # 5.6. Calculate Internet Archive page number
+    # --------------------------------------------------
+
+    BIND(
+      IF(
+        BOUND(?refpage),
+        IF(
+          BOUND(?offset),
+          STR(
+            xsd:integer(?refpage) +
+            xsd:integer(?offset)
+          ),
+          STR(?refpage)
+        ),
+        ""
+      )
+      AS ?realpage
+    )
+
+    # --------------------------------------------------
+    # 5.7. Build target URL
+    #      Internet Archive preferred
+    # --------------------------------------------------
+
+    BIND(
+      IF(
+        BOUND(?inetarchive),
+        CONCAT(
+          "https://archive.org/details/",
+          STR(?inetarchive),
+          IF(
+            STRLEN(?realpage) > 0,
+            CONCAT(
+              "/page/n",
+              ?realpage,
+              "/mode/1up?view=theater"
+            ),
+            ""
+          )
+        ),
+        CONCAT(
+          "https://www.wikidata.org/wiki/",
+          STRAFTER(
+            STR(?source_),
+            "http://www.wikidata.org/entity/"
+          )
+        )
+      )
+      AS ?sourceLink
+    )
+
+    # --------------------------------------------------
+    # 5.8. Final bibliographic label with identifiers
+    # --------------------------------------------------
+
+    BIND(
+      CONCAT(
+        COALESCE(
+          ?titlee,
+          STRAFTER(
+            STR(?source_),
+            "http://www.wikidata.org/entity/"
+          )
+        ),
+
+        IF(
+          STRLEN(?refnumber) > 0,
+          CONCAT(" [", ?refnumber, "]"),
+          ""
+        ),
+
+        IF(
+          STRLEN(?thenum) > 0,
+          CONCAT(' "', ?thenum, '" '),
+          ""
+        ),
+
+        IF(
+          BOUND(?identifiers),
+          CONCAT(" [", ?identifiers, "]"),
+          ""
+        )
+      )
+      AS ?valueLabel
+    )
+
+    # --------------------------------------------------
+    # 5.9. Preserve iframe integration
+    # --------------------------------------------------
+
+    BIND("" AS ?source)
+    BIND(?value AS ?sourceUrl)
+  }
+
+  # ==================================================
+  # 6. Sense-level field of usage and language style
+  # ==================================================
+
+  UNION
+  {
+    VALUES (?claim ?ps ?description ?ord) {
+      (p:P9488 ps:P9488 "Field of usage" 20)
+      (p:P6191 ps:P6191 "Language style" 21)
+    }
+
+    # Retrieve classified senses
+    wd:${ l } ontolex:sense ?senseitem .
+
+    ?senseitem ?claim ?stmt .
+    ?stmt ?ps ?category .
+
+    # --------------------------------------------------
+    # 6.1. Classification label
+    # --------------------------------------------------
+
+    OPTIONAL {
+      ?category rdfs:label ?categoryLabel .
+      FILTER(LANG(?categoryLabel) = "en")
+    }
+
+    # --------------------------------------------------
+    # 6.2. English sense gloss
+    # --------------------------------------------------
+
+    OPTIONAL {
+      ?senseitem skos:definition ?glossRaw .
+      FILTER(LANG(?glossRaw) = "en")
+    }
+
+    # --------------------------------------------------
+    # 6.3. Associated Wikidata concept
+    # --------------------------------------------------
+
+    OPTIONAL {
+      ?senseitem (wdt:P5137|wdt:P9970) ?item .
+
+      OPTIONAL {
+        ?item rdfs:label ?itemLabel .
+        FILTER(LANG(?itemLabel) = "en")
+      }
+
+      BIND(
+        STRAFTER(
+          STR(?item),
+          "http://www.wikidata.org/entity/"
+        )
+        AS ?itemId
+      )
+    }
+
+    # --------------------------------------------------
+    # 6.4. Extract sense identifier
+    # --------------------------------------------------
+
+    BIND(
+      STRAFTER(
+        STR(?senseitem),
+        "http://www.wikidata.org/entity/"
+      )
+      AS ?senseId
+    )
+
+    # Gloss fallback
+    BIND(
+      COALESCE(
+        STR(?glossRaw),
+        ?senseId
+      )
+      AS ?glossText
+    )
+
+    # --------------------------------------------------
+    # 6.5. Format gloss and associated concept
+    # --------------------------------------------------
+
+    BIND(
+      CONCAT(
+        ?glossText,
+        COALESCE(
+          CONCAT(
+            " [",
+            COALESCE(
+              STR(?itemLabel),
+              ?itemId
+            ),
+            " (",
+            ?itemId,
+            ")]"
+          ),
+          ""
+        )
+      )
+      AS ?valueLabel
+    )
+
+    # Link gloss to associated concept if available
+    BIND(
+      COALESCE(?item, "")
+      AS ?value
+    )
+
+    # --------------------------------------------------
+    # 6.6. Format classification
+    # --------------------------------------------------
+
+    BIND(
+      COALESCE(
+        STR(?categoryLabel),
+        STRAFTER(
+          STR(?category),
+          "http://www.wikidata.org/entity/"
+        )
+      )
+      AS ?categoryText
+    )
+
+    # Escape HTML characters
+    BIND(
+      REPLACE(
+        REPLACE(
+          REPLACE(
+            ?categoryText,
+            "&", "&amp;"
+          ),
+          "<", "&lt;"
+        ),
+        ">", "&gt;"
+      )
+      AS ?safeCategory
+    )
+
+    # Display classification in italics
+    BIND(
+      CONCAT(
+        "<i>(",
+        ?safeCategory,
+        ")</i>"
+      )
+      AS ?categoryDisplay
+    )
+
+    # --------------------------------------------------
+    # 6.7. Generate PaleOrdia sense page URL
+    # --------------------------------------------------
+
+    BIND(
+      CONCAT(
+        "../ls/?l=",
+        ENCODE_FOR_URI(
+          STRBEFORE(?senseId, "-")
+        ),
+        "&s=",
+        ENCODE_FOR_URI(
+          STRAFTER(?senseId, "-")
+        ),
+        "&displaylang=en&qLabel=",
+        ENCODE_FOR_URI(?glossText)
+      )
+      AS ?sensePageUrl
+    )
+
+    # Arrow linking to the sense page
+    BIND(
+      CONCAT(
+        " <a target='_blank' ",
+        "rel='noopener noreferrer' ",
+        "title='Open sense page' ",
+        "href='",
+        ?sensePageUrl,
+        "'>↗</a>"
+      )
+      AS ?senseArrow
+    )
+
+    # --------------------------------------------------
+    # 6.8. Append classification and sense arrow
+    # --------------------------------------------------
+
+    BIND(
+      CONCAT(
+        ?categoryDisplay,
+        ?senseArrow
+      )
+      AS ?valueLabel2
     )
   }
 }
-GROUP BY ?lexeme ?lexical_category ?lexical_categoryLabel ?lexemeLabel2
-ORDER BY ?lexemeLabel
+
+ORDER BY ?ord ?description ?valueLabel
 `
 	
  lexemesSparql_ = `
