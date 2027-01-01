@@ -338,6 +338,7 @@ ORDER BY ?lexemeLabel
 lexicalCategoriesSparql = `
 # tool: ordia
 # title: Statistics for word class for a specific language
+
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX dct: <http://purl.org/dc/terms/>
@@ -347,28 +348,96 @@ PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX schema: <http://schema.org/>
-  SELECT
-    (COUNT(?lexeme) AS ?count)
-    ?lexical_category
-    ?lexical_categoryLabel
-    ?zoom ?zoomUrl
-    ?lexical_categoryDescription
-  WHERE{
-    ?lexeme a ontolex:LexicalEntry ;
-       dct:language wd:${ q } ; 
-       wikibase:lexicalCategory ?lexical_category .
-    OPTIONAL {?lexeme wdt:P31 ?instanceof . ?instanceof rdfs:label ?instanceofLabel . FILTER(LANG(?instanceofLabel)="en")}
-	BIND("${ q }" AS ?lang)
-	BIND("${ qLabel }" AS ?langLabel)
-    ?lexical_category rdfs:label ?lexical_categoryLabell .
-    ?lexical_category schema:description ?lexical_categoryDescription .
-    FILTER(LANG(?lexical_categoryLabell)="en")
-    FILTER(LANG(?lexical_categoryDescription)="en")
-    BIND(CONCAT(?lexical_categoryLabell,COALESCE(CONCAT(" [",?instanceofLabel,"]"),"")) AS ?lexical_categoryLabel)
-    BIND("→" AS ?zoom)
-    BIND(CONCAT("../lexical-category?q=", SUBSTR(STR(?lexical_category), 32) ,COALESCE(CONCAT("&q2=",SUBSTR(STR(?instanceof),32)),""),"&qLabel=",?lexical_categoryLabel,"&l=",?lang,"&lLabel=",?langLabel) AS ?zoomUrl)
+
+SELECT
+  (COUNT(DISTINCT ?lexeme) AS ?count)
+  ?lexical_category
+  ?lexical_categoryLabel
+  ?zoom
+  ?zoomUrl
+  ?lexical_categoryDescription
+WHERE {
+
+  ?lexeme a ontolex:LexicalEntry ;
+    dct:language wd:${ q } ;
+    wikibase:lexicalCategory ?lexical_category .
+
+  # Instance of classification
+  OPTIONAL {
+    ?lexeme wdt:P31 ?instanceof .
+
+    OPTIONAL {
+      ?instanceof rdfs:label ?instanceofLabel .
+      FILTER(LANG(?instanceofLabel) = "en")
+    }
+
+    OPTIONAL {
+      ?instanceof schema:description ?instanceofDescription .
+      FILTER(LANG(?instanceofDescription) = "en")
+    }
   }
-GROUP BY ?lexical_category ?lexical_categoryLabel ?instanceof ?zoom ?zoomUrl ?lexical_categoryDescription
+
+  BIND("${ q }" AS ?lang)
+  BIND("${ qLabel }" AS ?langLabel)
+
+  # Lexical category label
+  ?lexical_category rdfs:label ?lexical_categoryLabell .
+  FILTER(LANG(?lexical_categoryLabell) = "en")
+
+  # Lexical category description
+  OPTIONAL {
+    ?lexical_category schema:description ?categoryDescription .
+    FILTER(LANG(?categoryDescription) = "en")
+  }
+
+  # Prefer instance-of description
+  BIND(
+    COALESCE(
+      ?instanceofDescription,
+      ?categoryDescription,
+      ""
+    )
+    AS ?lexical_categoryDescription
+  )
+
+  # Combined lexical category label
+  BIND(
+    CONCAT(
+      ?lexical_categoryLabell,
+      COALESCE(
+        CONCAT(" [", ?instanceofLabel, "]"),
+        ""
+      )
+    )
+    AS ?lexical_categoryLabel
+  )
+
+  BIND("→" AS ?zoom)
+
+  # PaleOrdia detail page link
+  BIND(
+    CONCAT(
+      "../lexical-category?q=",
+      SUBSTR(STR(?lexical_category), 32),
+      COALESCE(
+        CONCAT("&q2=", SUBSTR(STR(?instanceof), 32)),
+        ""
+      ),
+      "&qLabel=", ?lexical_categoryLabel,
+      "&l=", ?lang,
+      "&lLabel=", ?langLabel
+    )
+    AS ?zoomUrl
+  )
+}
+GROUP BY
+  ?lexical_category
+  ?lexical_categoryLabel
+  ?instanceof
+  ?zoom
+  ?zoomUrl
+  ?lexical_categoryDescription
+
 ORDER BY DESC(?count)
 `
 
