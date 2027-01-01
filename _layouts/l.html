@@ -14,37 +14,31 @@ PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 PREFIX prov: <http://www.w3.org/ns/prov#>
-PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
-PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 
 SELECT
   ?description
   ?value
   ?valueLabel
-  ?valueLabel2
   ?stmt
   ?sourceUrl
   ?source
   ?sourceLink
 WHERE {
 
-  # ==================================================
   # 1. Ordinary properties
-  # ==================================================
-
   {
     VALUES (?claim ?ps ?description ?ord) {
-      (dct:language              dct:language              "Language"             1)
-      (p:P7481                   ps:P7481                  "Dialect"              2)
-      (wikibase:lexicalCategory  wikibase:lexicalCategory  "Lexical category"     3)
-      (p:P31                     ps:P31                    "Instance of"          4)
-      (p:P5187                   ps:P5187                  "Word stem"            5)
-      (p:P5185                   ps:P5185                  "Grammatical gender"   8)
-      (p:P5186                   ps:P5186                  "Conjugation class"    9)
-      (p:P1552                   ps:P1552                  "Characterized by"    11)
-      (p:P9295                   ps:P9295                  "Transitivity"        15)
-      (p:P2348                   ps:P2348                  "Time Period"         16)
-      (p:P5831                   ps:P5831                  "Usage example"       19)
+      (dct:language              dct:language              "Language"                    1)
+      (p:P7481                   ps:P7481                  "Dialect"                     2)
+      (wikibase:lexicalCategory  wikibase:lexicalCategory  "Lexical category"            3)
+      (p:P31                     ps:P31                    "Instance of"                 4)
+      (p:P5187                   ps:P5187                  "Word stem"                   5)
+      (p:P5185                   ps:P5185                  "Grammatical gender"          8)
+      (p:P5186                   ps:P5186                  "Conjugation class"           9)
+      (p:P1552                   ps:P1552                  "Characterized by"           11)
+      (p:P9295                   ps:P9295                  "Transitivity"               15)
+      (p:P2348                   ps:P2348                  "Time Period"                16)
+      (p:P5831                   ps:P5831                  "Usage example"              19)
     }
 
     {
@@ -72,16 +66,10 @@ WHERE {
       FILTER(LANG(?lab) = "en")
     }
 
-    BIND(
-      COALESCE(?lab, STR(?val))
-      AS ?valueLabel
-    )
+    BIND(COALESCE(?lab, STR(?val)) AS ?valueLabel)
   }
 
-  # ==================================================
   # 2. Lemma
-  # ==================================================
-
   UNION
   {
     {
@@ -102,10 +90,7 @@ WHERE {
     BIND(0 AS ?ord)
   }
 
-  # ==================================================
   # 3. Lexeme-valued properties
-  # ==================================================
-
   UNION
   {
     {
@@ -140,10 +125,7 @@ WHERE {
     BIND(?joined AS ?valueLabel)
   }
 
-  # ==================================================
   # 4. Reverse: Lexeme derived from this lexeme
-  # ==================================================
-
   UNION
   {
     {
@@ -167,10 +149,7 @@ WHERE {
     BIND(?other AS ?stmt)
   }
 
-  # ==================================================
   # 5. Described by source (P1343)
-  # ==================================================
-
   UNION
   {
     wd:${ l } p:P1343 ?stmt .
@@ -180,11 +159,7 @@ WHERE {
     BIND(?source_ AS ?value)
     BIND(18 AS ?ord)
 
-    # --------------------------------------------------
-    # 5.1. External identifiers from qualifiers
-    #      and references
-    # --------------------------------------------------
-
+    # 5.1. External identifiers from qualifiers and references
     OPTIONAL {
       {
         SELECT
@@ -196,7 +171,7 @@ WHERE {
         WHERE {
           wd:${ l } p:P1343 ?stmt .
 
-          # Retrieve the statement and its references
+          # Retrieve the statement itself and its references
           ?stmt prov:wasDerivedFrom? ?idNode .
           ?idNode ?idPredicate ?idValue .
 
@@ -213,7 +188,7 @@ WHERE {
             )
           )
 
-          # Construct the property entity URI
+          # Construct the property entity URI directly
           BIND(
             IRI(
               CONCAT(
@@ -228,6 +203,7 @@ WHERE {
           ?idProperty
             wikibase:propertyType wikibase:ExternalId .
 
+          # English property label
           OPTIONAL {
             ?idProperty rdfs:label ?idPropertyLabel .
             FILTER(LANG(?idPropertyLabel) = "en")
@@ -253,20 +229,14 @@ WHERE {
       }
     }
 
-    # --------------------------------------------------
     # 5.2. Bibliographic qualifiers
-    # --------------------------------------------------
-
     OPTIONAL { ?stmt pq:P478 ?refvol . }
     OPTIONAL { ?stmt pq:P1810 ?valuenum . }
     OPTIONAL { ?stmt pq:P7421 ?refline . }
     OPTIONAL { ?stmt pq:P304 ?refpage . }
     OPTIONAL { ?stmt pq:P3903 ?refcol . }
 
-    # --------------------------------------------------
     # 5.3. Internet Archive information
-    # --------------------------------------------------
-
     OPTIONAL {
       ?source_ p:P724 ?inetarchive_stat .
       ?inetarchive_stat ps:P724 ?inetarchive .
@@ -281,65 +251,40 @@ WHERE {
     }
 
     # Match the referenced volume
-    BIND(
-      COALESCE(?inettvol, "")
-      AS ?inetvol
-    )
-
-    BIND(
-      COALESCE(?refvol, "")
-      AS ?refvoll
-    )
+    BIND(COALESCE(?inettvol, "") AS ?inetvol)
+    BIND(COALESCE(?refvol, "") AS ?refvoll)
 
     FILTER(?inetvol = ?refvoll)
 
-    # --------------------------------------------------
     # 5.4. Source label
-    # --------------------------------------------------
-
     OPTIONAL {
       ?source_ rdfs:label ?titlee .
       FILTER(LANG(?titlee) = "en")
     }
 
-    # --------------------------------------------------
     # 5.5. Format bibliographic information
-    # --------------------------------------------------
-
     BIND(
       COALESCE(?valuenum, "")
       AS ?thenum
     )
 
     BIND(
-      COALESCE(
-        CONCAT("v. ", STR(?refvol), " "),
-        ""
-      )
+      COALESCE(CONCAT("v. ", STR(?refvol), " "), "")
       AS ?thevol
     )
 
     BIND(
-      COALESCE(
-        CONCAT("p. ", STR(?refpage)),
-        ""
-      )
+      COALESCE(CONCAT("p. ", STR(?refpage)), "")
       AS ?thepage
     )
 
     BIND(
-      COALESCE(
-        CONCAT(" c. ", STR(?refcol)),
-        ""
-      )
+      COALESCE(CONCAT(" c. ", STR(?refcol)), "")
       AS ?thecol
     )
 
     BIND(
-      COALESCE(
-        CONCAT(" l. ", STR(?refline)),
-        ""
-      )
+      COALESCE(CONCAT(" l. ", STR(?refline)), "")
       AS ?theline
     )
 
@@ -353,10 +298,7 @@ WHERE {
       AS ?refnumber
     )
 
-    # --------------------------------------------------
     # 5.6. Calculate Internet Archive page number
-    # --------------------------------------------------
-
     BIND(
       IF(
         BOUND(?refpage),
@@ -373,11 +315,7 @@ WHERE {
       AS ?realpage
     )
 
-    # --------------------------------------------------
-    # 5.7. Build target URL
-    #      Internet Archive preferred
-    # --------------------------------------------------
-
+    # 5.7. Build target URL (Internet Archive preferred)
     BIND(
       IF(
         BOUND(?inetarchive),
@@ -405,12 +343,10 @@ WHERE {
       AS ?sourceLink
     )
 
-    # --------------------------------------------------
-    # 5.8. Final bibliographic label with identifiers
-    # --------------------------------------------------
-
+    # 5.8. Final label with bibliographic details and identifiers
     BIND(
       CONCAT(
+
         COALESCE(
           ?titlee,
           STRAFTER(
@@ -436,209 +372,14 @@ WHERE {
           CONCAT(" [", ?identifiers, "]"),
           ""
         )
+
       )
       AS ?valueLabel
     )
 
-    # --------------------------------------------------
     # 5.9. Preserve iframe integration
-    # --------------------------------------------------
-
     BIND("" AS ?source)
     BIND(?value AS ?sourceUrl)
-  }
-
-  # ==================================================
-  # 6. Sense-level field of usage and language style
-  # ==================================================
-
-  UNION
-  {
-    VALUES (?claim ?ps ?description ?ord) {
-      (p:P9488 ps:P9488 "Field of usage" 20)
-      (p:P6191 ps:P6191 "Language style" 21)
-    }
-
-    # Retrieve classified senses
-    wd:${ l } ontolex:sense ?senseitem .
-
-    ?senseitem ?claim ?stmt .
-    ?stmt ?ps ?category .
-
-    # --------------------------------------------------
-    # 6.1. Classification label
-    # --------------------------------------------------
-
-    OPTIONAL {
-      ?category rdfs:label ?categoryLabel .
-      FILTER(LANG(?categoryLabel) = "en")
-    }
-
-    # --------------------------------------------------
-    # 6.2. English sense gloss
-    # --------------------------------------------------
-
-    OPTIONAL {
-      ?senseitem skos:definition ?glossRaw .
-      FILTER(LANG(?glossRaw) = "en")
-    }
-
-    # --------------------------------------------------
-    # 6.3. Associated Wikidata concept
-    # --------------------------------------------------
-
-    OPTIONAL {
-      ?senseitem (wdt:P5137|wdt:P9970) ?item .
-
-      OPTIONAL {
-        ?item rdfs:label ?itemLabel .
-        FILTER(LANG(?itemLabel) = "en")
-      }
-
-      BIND(
-        STRAFTER(
-          STR(?item),
-          "http://www.wikidata.org/entity/"
-        )
-        AS ?itemId
-      )
-    }
-
-    # --------------------------------------------------
-    # 6.4. Extract sense identifier
-    # --------------------------------------------------
-
-    BIND(
-      STRAFTER(
-        STR(?senseitem),
-        "http://www.wikidata.org/entity/"
-      )
-      AS ?senseId
-    )
-
-    # Gloss fallback
-    BIND(
-      COALESCE(
-        STR(?glossRaw),
-        ?senseId
-      )
-      AS ?glossText
-    )
-
-    # --------------------------------------------------
-    # 6.5. Format gloss and associated concept
-    # --------------------------------------------------
-
-    BIND(
-      CONCAT(
-        ?glossText,
-        COALESCE(
-          CONCAT(
-            " [",
-            COALESCE(
-              STR(?itemLabel),
-              ?itemId
-            ),
-            " (",
-            ?itemId,
-            ")]"
-          ),
-          ""
-        )
-      )
-      AS ?valueLabel
-    )
-
-    # Link gloss to associated concept if available
-    BIND(
-      COALESCE(?item, "")
-      AS ?value
-    )
-
-    # --------------------------------------------------
-    # 6.6. Format classification
-    # --------------------------------------------------
-
-    BIND(
-      COALESCE(
-        STR(?categoryLabel),
-        STRAFTER(
-          STR(?category),
-          "http://www.wikidata.org/entity/"
-        )
-      )
-      AS ?categoryText
-    )
-
-    # Escape HTML characters
-    BIND(
-      REPLACE(
-        REPLACE(
-          REPLACE(
-            ?categoryText,
-            "&", "&amp;"
-          ),
-          "<", "&lt;"
-        ),
-        ">", "&gt;"
-      )
-      AS ?safeCategory
-    )
-
-    # Display classification in italics
-    BIND(
-      CONCAT(
-        "<i>(",
-        ?safeCategory,
-        ")</i>"
-      )
-      AS ?categoryDisplay
-    )
-
-    # --------------------------------------------------
-    # 6.7. Generate PaleOrdia sense page URL
-    # --------------------------------------------------
-
-    BIND(
-      CONCAT(
-        "../ls/?l=",
-        ENCODE_FOR_URI(
-          STRBEFORE(?senseId, "-")
-        ),
-        "&s=",
-        ENCODE_FOR_URI(
-          STRAFTER(?senseId, "-")
-        ),
-        "&displaylang=en&qLabel=",
-        ENCODE_FOR_URI(?glossText)
-      )
-      AS ?sensePageUrl
-    )
-
-    # Arrow linking to the sense page
-    BIND(
-      CONCAT(
-        " <a target='_blank' ",
-        "rel='noopener noreferrer' ",
-        "title='Open sense page' ",
-        "href='",
-        ?sensePageUrl,
-        "'>↗</a>"
-      )
-      AS ?senseArrow
-    )
-
-    # --------------------------------------------------
-    # 6.8. Append classification and sense arrow
-    # --------------------------------------------------
-
-    BIND(
-      CONCAT(
-        ?categoryDisplay,
-        ?senseArrow
-      )
-      AS ?valueLabel2
-    )
   }
 }
 
