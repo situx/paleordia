@@ -444,35 +444,347 @@ PREFIX dct: <http://purl.org/dc/terms/>
 
  sensesSparql = `
 # List of senses for a specific lexeme
+
 PREFIX ontolex: <http://www.w3.org/ns/lemon/ontolex#>
 PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
- SELECT
-  ?sense ?senseLabel ?glossUrl
-  (GROUP_CONCAT(DISTINCT ?glloss; separator=" // ") AS ?gloss)
-  (IRI(CONCAT("https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file&width=200&wpvalue=", 
-          SUBSTR(STR(SAMPLE(?images)), 52))) AS ?sense_image)
- WHERE {
-   wd:${ l } ontolex:sense ?sense .
-   BIND(SUBSTR(STR(?sense), 32) AS ?senseLabel)
-   ?sense skos:definition ?glosss .
-   OPTIONAL {
-     ?sense wdt:P5137|wdt:P9970 ?glossUrl .
-   }
-   OPTIONAL {
-   {
-     ?sense wdt:P18 ?images
-   }UNION {
-	?sense wdt:P5137|wdt:P9970 ?glossUrl .
-	?glossUrl wdt:P18 ?images .
-   }
-   }
-   BIND(CONCAT(?glosss,"@",lang(?glosss)) AS ?glloss)
- }
- GROUP BY ?sense ?senseLabel ?glossUrl
- ORDER BY (STR(?sense))
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT
+  ?sense
+  ?senseLabel
+  ?gloss
+  ?sense_image
+WHERE {
+
+  # ==================================================
+  # 1. Retrieve senses, glosses, concepts and categories
+  # ==================================================
+
+  {
+    SELECT
+      ?sense
+      (GROUP_CONCAT(
+        DISTINCT ?glossWithLang;
+        separator=" // "
+      ) AS ?glossRaw)
+      (COUNT(DISTINCT ?item) AS ?conceptCount)
+      (MIN(STR(?item)) AS ?singleItem)
+      (GROUP_CONCAT(
+        DISTINCT ?conceptText;
+        separator="; "
+      ) AS ?concepts)
+      (GROUP_CONCAT(
+        DISTINCT ?conceptLink;
+        separator="; "
+      ) AS ?conceptLinks)
+      (GROUP_CONCAT(
+        DISTINCT ?categoryLabel;
+        separator="; "
+      ) AS ?categories)
+      (SAMPLE(?images) AS ?selectedImage)
+
+    WHERE {
+      wd:${ l } ontolex:sense ?sense .
+
+      # Multilingual glosses
+      OPTIONAL {
+        ?sense skos:definition ?glosss .
+
+        BIND(
+          CONCAT(
+            STR(?glosss),
+            "@",
+            LANG(?glosss)
+          )
+          AS ?glossWithLang
+        )
+      }
+
+      # Field of usage and language style
+      OPTIONAL {
+        ?sense (wdt:P9488|wdt:P6191) ?category .
+
+        ?category rdfs:label ?categoryLabel .
+        FILTER(LANG(?categoryLabel) = "en")
+      }
+
+      # Associated Wikidata concepts
+      OPTIONAL {
+        ?sense (wdt:P5137|wdt:P9970) ?item .
+
+        OPTIONAL {
+          ?item rdfs:label ?itemLabel .
+          FILTER(LANG(?itemLabel) = "en")
+        }
+
+        # Extract concept identifier
+        BIND(
+          STRAFTER(
+            STR(?item),
+            "http://www.wikidata.org/entity/"
+          )
+          AS ?itemId
+        )
+
+        # Concept label without description
+        BIND(
+          CONCAT(
+            COALESCE(STR(?itemLabel), ?itemId),
+            " (", ?itemId, ")"
+          )
+          AS ?conceptText
+        )
+
+        # Escape concept label
+        BIND(
+          REPLACE(
+            REPLACE(
+              REPLACE(
+                ?conceptText,
+                "&", "&amp;"
+              ),
+              "<", "&lt;"
+            ),
+            ">", "&gt;"
+          )
+          AS ?safeConceptText
+        )
+
+        # Generate individual concept hyperlink
+        BIND(
+          CONCAT(
+            "<a target='_blank' ",
+            "rel='noopener noreferrer' ",
+            "href='https://www.wikidata.org/wiki/",
+            ?itemId,
+            "'>",
+            ?safeConceptText,
+            "</a>"
+          )
+          AS ?conceptLink
+        )
+      }
+
+      # Images from sense or associated concept
+      OPTIONAL {
+        ?sense (
+          wdt:P18 |
+          (wdt:P5137|wdt:P9970)/wdt:P18
+        ) ?images .
+      }
+    }
+
+    GROUP BY ?sense
+  }
+
+  # ==================================================
+  # 2. Sense identifier and gloss formatting
+  # ==================================================
+
+  BIND(
+    STRAFTER(
+      STR(?sense),
+      "http://www.wikidata.org/entity/"
+    )
+    AS ?senseLabel
+  )
+
+  # Fall back to the sense identifier if no gloss exists
+  BIND(
+    IF(
+      STRLEN(COALESCE(?glossRaw, "")) > 0,
+      ?glossRaw,
+      ?senseLabel
+    )
+    AS ?glossText
+  )
+
+  # Escape gloss
+  BIND(
+    REPLACE(
+      REPLACE(
+        REPLACE(
+          ?glossText,
+          "&", "&amp;"
+        ),
+        "<", "&lt;"
+      ),
+      ">", "&gt;"
+    )
+    AS ?safeGloss
+  )
+
+  # ==================================================
+  # 3. Combine gloss and concept information
+  # ==================================================
+
+  BIND(
+    CONCAT(
+      ?glossText,
+      COALESCE(
+        IF(
+          STRLEN(?concepts) > 0,
+          CONCAT(" [", ?concepts, "]"),
+          ""
+        ),
+        ""
+      )
+    )
+    AS ?senseText
+  )
+
+  BIND(
+    REPLACE(
+      REPLACE(
+        REPLACE(
+          ?senseText,
+          "&", "&amp;"
+        ),
+        "<", "&lt;"
+      ),
+      ">", "&gt;"
+    )
+    AS ?safeSenseText
+  )
+
+  # ==================================================
+  # 4. Format sense categories in italics
+  # ==================================================
+
+  BIND(
+    REPLACE(
+      REPLACE(
+        REPLACE(
+          COALESCE(?categories, ""),
+          "&", "&amp;"
+        ),
+        "<", "&lt;"
+      ),
+      ">", "&gt;"
+    )
+    AS ?safeCategories
+  )
+
+  BIND(
+    IF(
+      STRLEN(?safeCategories) > 0,
+      CONCAT(
+        " <i>(",
+        ?safeCategories,
+        ")</i>"
+      ),
+      ""
+    )
+    AS ?categoryDisplay
+  )
+
+  # ==================================================
+  # 5. Generate PaleOrdia sense link
+  # ==================================================
+
+  BIND(
+    CONCAT(
+      "../ls/?l=",
+      ENCODE_FOR_URI(
+        STRBEFORE(?senseLabel, "-")
+      ),
+      "&s=",
+      ENCODE_FOR_URI(
+        STRAFTER(?senseLabel, "-")
+      ),
+      "&displaylang=",
+      ENCODE_FOR_URI("${ displaylang }"),
+      "&qLabel=",
+      ENCODE_FOR_URI(?glossText)
+    )
+    AS ?senseUrl
+  )
+
+  BIND(
+    CONCAT(
+      " <a target='_blank' ",
+      "rel='noopener noreferrer' ",
+      "title='Open sense page' ",
+      "href='",
+      ?senseUrl,
+      "'>↗</a>"
+    )
+    AS ?senseArrow
+  )
+
+  # ==================================================
+  # 6. Render gloss and concept hyperlinks
+  # ==================================================
+
+  BIND(
+    IF(
+      ?conceptCount = 0,
+
+      # No associated QID: plain gloss
+      ?safeGloss,
+
+      IF(
+        ?conceptCount = 1,
+
+        # One associated QID: link entire gloss and concept
+        CONCAT(
+          "<a target='_blank' ",
+          "rel='noopener noreferrer' ",
+          "href='https://www.wikidata.org/wiki/",
+          STRAFTER(
+            ?singleItem,
+            "http://www.wikidata.org/entity/"
+          ),
+          "'>",
+          ?safeSenseText,
+          "</a>"
+        ),
+
+        # Multiple associated QIDs: individual links
+        CONCAT(
+          ?safeGloss,
+          " [",
+          ?conceptLinks,
+          "]"
+        )
+      )
+    )
+    AS ?senseDisplay
+  )
+
+  # ==================================================
+  # 7. Assemble final gloss
+  # ==================================================
+
+  BIND(
+    CONCAT(
+      ?senseDisplay,
+      ?categoryDisplay,
+      ?senseArrow
+    )
+    AS ?gloss
+  )
+
+  # ==================================================
+  # 8. Format sense image
+  # ==================================================
+
+  BIND(
+    IRI(
+      CONCAT(
+        "https://commons.wikimedia.org/w/index.php?",
+        "title=Special:Redirect/file&width=200&wpvalue=",
+        SUBSTR(STR(?selectedImage), 52)
+      )
+    )
+    AS ?sense_image
+  )
+}
+
+ORDER BY STR(?sense)
 `
 
 translationSparql=`
